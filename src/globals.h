@@ -146,6 +146,7 @@ struct AirQualityData {
 extern AirQualityData currentAQI;
 extern unsigned long lastAqiFetch;
 extern String pref_aqicn_token;
+extern int aqiHistory[24];
 
 // ISS Data
 extern float iss_lat;
@@ -217,9 +218,11 @@ struct Airplane {
   float altitude;
   float heading;
   float velocity;
+  float verticalRate = 0.0f; // m/s
   float distanceKm;
   float bearingDeg;
   int category;
+  unsigned long landedTime = 0;
 };
 
 extern std::vector<Airplane> planes;

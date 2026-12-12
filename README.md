@@ -18,7 +18,7 @@
   <img src="images/animacion.gif" width="60%" alt="Demostración animada" style="border: 2px solid #555; border-radius: 10px;" />
 </div>
 
-RadarFlightsESP32 es un proyecto de código abierto para dispositivos **ESP32** (específicamente la placa `esp32-s3-devkitm-1` con soporte para pantalla LCD `TFT_eSPI`) que actúa como un radar de vuelos de escritorio. Muestra información en tiempo real sobre los aviones cercanos usando datos públicos de [OpenSky Network](https://opensky-network.org/), además de proveer pantallas de información del tiempo (vía Open-Meteo), calidad del aire (vía WAQI), reloj (digital y analógico) y fase lunar.
+RadarFlightsESP32 es un proyecto de código abierto para dispositivos **ESP32** (específicamente la placa `esp32-s3-devkitm-1` con soporte para pantalla LCD `TFT_eSPI`) que actúa como un radar de vuelos de escritorio. Muestra información en tiempo real sobre los aviones cercanos usando datos públicos de [ADSB.fi](https://adsb.fi/), además de proveer pantallas de información del tiempo (vía Open-Meteo), calidad del aire (vía WAQI), reloj (digital y analógico) y fase lunar.
 
 ---
 
@@ -200,7 +200,7 @@ El proyecto está organizado en múltiples archivos dentro de la carpeta `src/` 
 
 ## 📝 Notas y Agradecimientos
 
-- Datos de vuelos gracias a la comunidad de **[OpenSky Network](https://opensky-network.org/)**.
+- Datos de vuelos gracias a la comunidad de **[ADSB.fi](https://adsb.fi/)**.
 - Datos meteorológicos extraídos de **Open-Meteo** y Calidad del Aire de **WAQI**.
 - Interfaz gráfica operada por la rápida librería **TFT_eSPI** de Bodmer.
 

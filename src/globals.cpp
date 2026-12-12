@@ -87,7 +87,7 @@ void addErrorLog(String msg) {
   }
 }
 int zoomAnimState = 0;
-const unsigned long fetchInterval = 30000;  // 30s – respeta límite OpenSky
+const unsigned long fetchInterval = 60000;  // 60s – respeta límite OpenSky anónimo
 const unsigned long drawInterval = 1000;   
 
 unsigned long airportDisplayStartTime = 0;
@@ -143,6 +143,7 @@ bool electricity_valid = false;
 AirQualityData currentAQI = {0, 0.0f, 0.0f, 0.0f, 0.0f, "", false};
 unsigned long lastAqiFetch = 0;
 String pref_aqicn_token = "996e5fe6b7adda4ed8bb3a401f9ffd95b452d294";
+int aqiHistory[24] = {0};
 
 bool pref_show_crypto = true;
 bool pref_show_casio = true;

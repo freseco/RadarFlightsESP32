@@ -58,10 +58,18 @@ void networkTask(void *pvParameters) {
     
     if (now - lastElectricityFetch > 3600000 || lastElectricityFetch == 0) { // Every 1 hour
       if (WiFi.status() == WL_CONNECTED) {
-        fetchElectricityData();
-      }
-      if (!electricity_valid) {
-        lastElectricityFetch = (now > 3480000) ? (now - 3480000) : 1; // Retry in 2 mins if failed
+        bool success = fetchElectricityData();
+        if (success && electricity_valid) {
+          lastElectricityFetch = millis();
+        } else {
+          // Si falla, reintenta en 1 minuto en lugar de 1 hora
+          unsigned long offset = 3600000 - 60000;
+          if (millis() > offset) {
+            lastElectricityFetch = millis() - offset;
+          } else {
+            lastElectricityFetch = 1;
+          }
+        }
       } else {
         lastElectricityFetch = millis();
       }
@@ -660,6 +668,10 @@ void loop() {
          planes[i].lat += dy / 111.32;
          planes[i].lon += dx / (111.32 * cos(planes[i].lat * M_PI / 180.0));
          
+         if (planes[i].verticalRate != 0) {
+           planes[i].altitude += planes[i].verticalRate * dt;
+         }
+         
          calculatePolar(planes[i]);
        }
     }
@@ -689,6 +701,19 @@ void loop() {
   }
 
   // Control WS2812 RGB LED on GPIO 21 (ESP32-S3-Zero)
+  // Check Zenith
+  bool zenith_blink = false;
+  bool zenith_solid = false;
+  if (timeValid && solarNoonTimeStr != "--:--") {
+    int now_mins = timeinfo.tm_hour * 60 + timeinfo.tm_min;
+    int noon_mins = solarNoonTimeStr.substring(0, 2).toInt() * 60 + solarNoonTimeStr.substring(3, 5).toInt();
+    if (now_mins == noon_mins) {
+      zenith_solid = true;
+    } else if (abs(now_mins - noon_mins) <= 5) {
+      zenith_blink = true;
+    }
+  }
+
   // 1. Check if ISS is currently visible
   bool iss_visible = false;
   if (iss_next_pass_time > 0 && iss_next_pass_duration > 0) {
@@ -706,6 +731,16 @@ void loop() {
     // ISS Visible: Parpadeo amarillo
     if ((now / 500) % 2 == 0) {
       setLED(100, 100, 0); // Amarillo (brillo moderado)
+    } else {
+      setLED(0, 0, 0);
+    }
+  } else if (zenith_solid) {
+    // Zenith: Fijo naranja/dorado
+    setLED(255, 140, 0);
+  } else if (zenith_blink) {
+    // Zenith: Parpadeo naranja/dorado
+    if ((now / 500) % 2 == 0) {
+      setLED(255, 140, 0); // Naranja dorado
     } else {
       setLED(0, 0, 0);
     }

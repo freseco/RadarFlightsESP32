@@ -1,4 +1,4 @@
-﻿#include "display.h"
+#include "display.h"
 #include "world_map.h"
 
 void animateZoom(bool zoomIn) {
@@ -153,6 +153,14 @@ void drawPlanes() {
     if (drawn >= pref_max_planes) break; // Limitar aviones dibujados
     
     Airplane p = localPlanes[i];
+    
+    if (p.landedTime != 0) {
+      // Blink at 4Hz (every 125ms on, 125ms off)
+      if ((millis() / 125) % 2 == 0) {
+        drawn++;
+        continue;
+      }
+    }
     
     if (p.distanceKm > pref_rad + 5.0) continue;
     
@@ -359,24 +367,26 @@ void drawAnalogTimeUI(struct tm* timeinfo) {
   // Apertura clásica de fase lunar (estilo reloj mecánico)
   float moon_fraction = getMoonPhaseFraction(timeinfo->tm_year + 1900, timeinfo->tm_mon + 1, timeinfo->tm_mday);
   int mX = centerX;
-  int mY = centerY - 50;
-  int R = 24; // Radio de la apertura principal
+  int mY = centerY - 35; // Bajado un poco para no tapar el 12
+  int R = 48; // Radio de la apertura principal (doble)
 
   // 1. Fondo azul noche (bóveda celeste)
   uint16_t skyColor = spr.color565(10, 20, 60);
   spr.fillCircle(mX, mY, R, skyColor);
   
-  // 2. Estrellas estáticas en el fondo
-  spr.drawPixel(mX - 10, mY - 15, TFT_WHITE);
-  spr.drawPixel(mX + 12, mY - 10, TFT_WHITE);
-  spr.drawPixel(mX + 5,  mY - 20, TFT_WHITE);
-  spr.drawPixel(mX - 18, mY - 5,  TFT_WHITE);
+  // 2. Estrellas estáticas en el fondo (escaladas)
+  spr.drawPixel(mX - 20, mY - 30, TFT_WHITE);
+  spr.drawPixel(mX + 24, mY - 20, TFT_WHITE);
+  spr.drawPixel(mX + 10, mY - 40, TFT_WHITE);
+  spr.drawPixel(mX - 36, mY - 10, TFT_WHITE);
+  spr.drawPixel(mX + 30, mY - 35, TFT_WHITE);
+  spr.drawPixel(mX - 5,  mY - 15, TFT_WHITE);
 
   // 3. Dibujar la luna (se mueve en arco según la fracción)
   // moon_fraction va de 0.0 (nueva) a 0.5 (llena) a 1.0 (nueva)
   float moonAngle = (-180.0 + moon_fraction * 180.0) * M_PI / 180.0;
-  int mR = 11; // Radio de la luna
-  int orbitR = 12; // Órbita ajustada a la máscara
+  int mR = 24; // Radio de la luna (doble)
+  int orbitR = 24; // Radio de la órbita (R - mR)
   int moonX = mX + orbitR * cos(moonAngle);
   int moonY = mY + orbitR * sin(moonAngle);
   uint16_t moonColor = spr.color565(255, 240, 150);
@@ -385,16 +395,17 @@ void drawAnalogTimeUI(struct tm* timeinfo) {
   // 4. Máscara inferior para crear la apertura con forma de "pecho"
   spr.fillRect(mX - R, mY, R * 2 + 1, R + 1, faceColor);
   
-  // Dos círculos que suben para hacer la forma característica
-  int humpR = 12; 
-  spr.fillCircle(mX - 12, mY, humpR, faceColor);
-  spr.fillCircle(mX + 12, mY, humpR, faceColor);
+  // Dos círculos que suben para hacer la forma característica (mismo radio que la luna)
+  int humpR = 24; 
+  spr.fillCircle(mX - humpR, mY, humpR, faceColor);
+  spr.fillCircle(mX + humpR, mY, humpR, faceColor);
   
-  // Contorno sutil del arco superior (dibujado solo la mitad)
-  for (int i = 180; i <= 360; i++) {
-    float a = i * M_PI / 180.0;
-    spr.drawPixel(mX + R * cos(a), mY + R * sin(a), spr.color565(80, 80, 80));
-  }
+  // Contorno sutil del arco superior y los humps
+  spr.drawCircle(mX, mY, R, spr.color565(80, 80, 80));
+  spr.drawCircle(mX - humpR, mY, humpR, spr.color565(80, 80, 80));
+  spr.drawCircle(mX + humpR, mY, humpR, spr.color565(80, 80, 80));
+  // Limpiar contorno inferior que se haya salido de los humps
+  spr.fillRect(mX - R, mY + 1, R * 2 + 1, R, faceColor);
   
   // Calcular ángulos de las agujas
   float secAngle = timeinfo->tm_sec * 6.0 * M_PI / 180.0;
@@ -1592,6 +1603,7 @@ void drawISS() {
 
   // ── Título ────────────────────────────────────────────────────────────────
   spr.setTextDatum(MC_DATUM);
+  spr.setTextFont(1); // Set explicit default font
   spr.setTextColor(spr.color565(0, 200, 255));
   spr.setTextSize(2);
   spr.drawString("ISS TRACKER", centerX, 26);
@@ -2140,8 +2152,9 @@ void drawElectricityUI(struct tm* timeinfo) {
   spr.setTextFont(1);
   spr.setTextSize(2);
   spr.drawString(tr("PRECIO LUZ", "ELEC PRICE"), centerX, 25);
-  
   if (!electricity_valid) {
+    spr.setTextSize(1);
+    spr.drawString(tr("Cargando...", "Loading..."), centerX, centerY);
     return;
   }
   
@@ -2182,6 +2195,25 @@ void drawElectricityUI(struct tm* timeinfo) {
   char buf[30];
   sprintf(buf, "%.3f", p_cur);
   spr.drawString(String(buf), centerX, 70);
+
+  // ── Icons flanking the price ──
+  // ⚡ Lightning bolt — left of price (moved closer)
+  {
+    int bx = centerX - 68; // left edge of 10×18 bounding box
+    int by = 61;            // vertically centered at y=70
+    spr.fillTriangle(bx + 3, by,     bx + 10, by,     bx + 3, by + 10, TFT_YELLOW);
+    spr.fillTriangle(bx,     by + 8, bx + 7,  by + 8, bx + 2, by + 18, TFT_YELLOW);
+  }
+  // € Euro sign — right of price (filled-circle C shape, gap on right)
+  {
+    int ex = centerX + 65;
+    int ey = 70;
+    spr.fillCircle(ex, ey, 9, TFT_WHITE);            // outer disk
+    spr.fillCircle(ex, ey, 5, TFT_BLACK);             // inner hole → ring
+    spr.fillRect(ex + 3, ey - 10, 8, 20, TFT_BLACK);  // cut right side open
+    spr.fillRect(ex - 9, ey - 3,  10, 2, TFT_WHITE);  // upper bar
+    spr.fillRect(ex - 9, ey + 1,  10, 2, TFT_WHITE);  // lower bar
+  }
   
   spr.setTextFont(1);
   spr.setTextSize(1);
@@ -2208,9 +2240,15 @@ void drawElectricityUI(struct tm* timeinfo) {
   float bar_w = (float)g_w / 24.0;
   for (int i=0; i<24; i++) {
     int display_h = (cur_h - 11 + i + 24) % 24;
+    int bx = g_x + i * bar_w;
+
+    // Skip hours that belong to the next day (i > 11 means right of center,
+    // and if display_h < cur_h the modulo has wrapped around to tomorrow)
+    bool is_next_day = (i > 11) && (display_h < cur_h);
+    if (is_next_day) continue;
+
     float norm = (electricity_prices[display_h] - p_min) / (p_max - p_min);
     int bh = max(2.0f, norm * g_h);
-    int bx = g_x + i * bar_w;
     int by = g_y - bh;
     
     uint16_t b_color = getPriceColor(electricity_prices[display_h]);
@@ -2271,27 +2309,16 @@ void drawElecClockUI(struct tm* timeinfo) {
   for (int h=0; h<24; h++) {
     int start_a = (h * 15 + 180) % 360;
     int end_a = start_a + 15;
-    spr.drawArc(centerX, centerY, 115, 95, start_a, end_a, getPriceColor(electricity_prices[h]), TFT_BLACK, false);
-  }
-  
-  // Highlight current hour ring segment
-  int cur_h = timeinfo->tm_hour;
-  int cur_start_a = (cur_h * 15 + 180) % 360;
-  int cur_end_a = cur_start_a + 15;
-  uint16_t cur_color = getPriceColor(electricity_prices[cur_h]);
-  
-  if ((millis() % 1000) < 500) {
-    spr.drawArc(centerX, centerY, 118, 92, cur_start_a, cur_end_a, cur_color, TFT_BLACK, false);
     
-    // Dibujar icono del rayo en el medio del segmento
-    float mid_a_deg = cur_start_a + 7.5f;
-    float mid_a = (mid_a_deg + 90.0f) * M_PI / 180.0f;
-    int lx = centerX + cos(mid_a) * 105;
-    int ly = centerY + sin(mid_a) * 105;
-    
-    uint16_t rayColor = TFT_BLACK;
-    spr.fillTriangle(lx - 2, ly - 5, lx + 3, ly - 5, lx, ly + 1, rayColor);
-    spr.fillTriangle(lx, ly - 1, lx + 4, ly - 1, lx - 3, ly + 6, rayColor);
+    if (h == timeinfo->tm_hour) {
+      // Highlight current hour ring segment
+      if ((millis() / 1000) % 2 == 0) {
+        spr.drawArc(centerX, centerY, 118, 92, start_a, end_a, getPriceColor(electricity_prices[h]), TFT_BLACK, false);
+      }
+      // If odd second, do nothing so it leaves a black gap (blinks)
+    } else {
+      spr.drawArc(centerX, centerY, 115, 95, start_a, end_a, getPriceColor(electricity_prices[h]), TFT_BLACK, false);
+    }
   }
 
   // Draw ticks to separate hours
@@ -2311,8 +2338,8 @@ void drawElecClockUI(struct tm* timeinfo) {
   spr.setTextSize(1);
   for (int i=0; i<24; i+=6) {
     float a = i * 15 * DEG_TO_RAD - PI/2.0;
-    int lx = centerX + cos(a) * 75;
-    int ly = centerY + sin(a) * 75;
+    int lx = centerX + cos(a) * 72;
+    int ly = centerY + sin(a) * 72;
     spr.drawString(String(i), lx, ly);
   }
 
@@ -2347,35 +2374,67 @@ void drawElecClockUI(struct tm* timeinfo) {
     }
   }
 
-  // (Pizza slice highlight has been removed as requested)
   // Info in center
   spr.setTextDatum(MC_DATUM);
+
+  char buf[32];
+  
+  // Max (Top)
   spr.setTextSize(1);
-  
-  // Date
-  char dbuf[20];
-  strftime(dbuf, sizeof(dbuf), "%d/%m/%Y", timeinfo);
-  spr.setTextColor(TFT_LIGHTGREY);
-  spr.setTextFont(2);
-  spr.drawString(String(dbuf), centerX, centerY - 35);
-  
-  // Max/Min
-  char buf[20];
   spr.setTextColor(TFT_RED);
   spr.setTextFont(2);
   sprintf(buf, "Max: %.3f", p_max);
-  spr.drawString(String(buf), centerX, centerY - 15);
+  spr.drawString(String(buf), centerX, centerY - 45);
   
+  // Current Price (Center)
+  spr.setTextFont(4); 
+  spr.setTextSize(2); 
+  spr.setTextColor(getPriceColor(electricity_prices[timeinfo->tm_hour]));
+  sprintf(buf, "%.2f", electricity_prices[timeinfo->tm_hour]);
+  int tw = spr.textWidth(String(buf));
+  
+  // Calcular anchos para centrar todo el bloque (texto + hueco + simbolo euro)
+  int gap = 6;
+  int R_euro = 14;
+  int w_euro = R_euro * 2;
+  int total_w = tw + gap + w_euro;
+  int start_x = centerX - total_w / 2;
+  
+  spr.drawString(String(buf), start_x + tw / 2, centerY);
+
+  // Min (Bottom)
+  spr.setTextSize(1);
   spr.setTextColor(TFT_GREEN);
   spr.setTextFont(2);
   sprintf(buf, "Min: %.3f", p_min);
-  spr.drawString(String(buf), centerX, centerY + 5);
+  spr.drawString(String(buf), centerX, centerY + 45);
+
+  // ── Icons ──
+  // ⚡ Lightning bolt — now acts as a moving hand inside the price ring
+  {
+    // Centramos el rayo exactamente en medio de la porción de la hora actual
+    float current_hour = timeinfo->tm_hour + 0.5;
+    float a = current_hour * 15.0 * DEG_TO_RAD - PI/2.0;
+    int r_bolt = 105; // Justo en el centro del anillo que va de 95 a 115
+    int bx = centerX + cos(a) * r_bolt - 5; 
+    int by = centerY + sin(a) * r_bolt - 9; 
+    uint16_t cur_color = getPriceColor(electricity_prices[timeinfo->tm_hour]);
+    uint16_t inv_color = ~cur_color; // Color invertido para que contraste
+    spr.fillTriangle(bx + 3, by,     bx + 10, by,     bx + 3, by + 10, inv_color);
+    spr.fillTriangle(bx,     by + 8, bx + 7,  by + 8, bx + 2, by + 18, inv_color);
+  }
   
-  // Current Price
-  spr.setTextColor(getPriceColor(electricity_prices[cur_h]));
-  spr.setTextFont(4);
-  sprintf(buf, "%.3f EUR", electricity_prices[cur_h]);
-  spr.drawString(String(buf), centerX, centerY + 30);
+  // € Euro sign — right of price, enlarged and aligned
+  {
+    int ex = start_x + tw + gap + R_euro; 
+    int ey = centerY; 
+    int r = 8;
+    spr.fillCircle(ex, ey, R_euro, TFT_WHITE);            
+    spr.fillCircle(ex, ey, r, TFT_BLACK);             
+    spr.fillRect(ex + 4, ey - R_euro, R_euro, R_euro*2+2, TFT_BLACK);  
+    spr.fillRect(ex - R_euro, ey - 4,  18, 3, TFT_WHITE);  
+    spr.fillRect(ex - R_euro, ey + 2,  18, 3, TFT_WHITE);  
+  }
 }
 
 // Returns AQI color matching AQICN standard palette

@@ -1,4 +1,4 @@
-﻿#include "api.h"
+#include "api.h"
 
 static String os_bearer_token = "";
 static unsigned long os_token_expiry = 0;
@@ -44,33 +44,21 @@ void refreshOpenSkyTokenIfNeeded() {
 }
 
 void fetchAirplanes() {
-  Serial.println("Buscando aviones (OpenSky)...");
+  Serial.println("Buscando aviones (ADSB.fi)...");
 
-  // Bounding box from center + radius
-  float deg = pref_rad / 111.32f;  // km → degrees
-  float latMin = pref_lat - deg;
-  float latMax = pref_lat + deg;
-  float lonDeg = pref_rad / (111.32f * cos(pref_lat * M_PI / 180.0f));
-  float lonMin = pref_lon - lonDeg;
-  float lonMax = pref_lon + lonDeg;
+  // ADSB.fi usa radio en millas náuticas (1 nm = 1.852 km)
+  float radiusNm = pref_rad / 1.852f;
 
-  String url = "https://opensky-network.org/api/states/all"
-               "?lamin=" + String(latMin, 4) +
-               "&lomin=" + String(lonMin, 4) +
-               "&lamax=" + String(latMax, 4) +
-               "&lomax=" + String(lonMax, 4);
+  String url = "https://opendata.adsb.fi/api/v2/lat/" + String(pref_lat, 4)
+             + "/lon/" + String(pref_lon, 4)
+             + "/dist/" + String((int)radiusNm);
   Serial.print("URL: "); Serial.println(url);
 
   WiFiClientSecure client;
   client.setInsecure();
-  
-  refreshOpenSkyTokenIfNeeded();
-  
+
   HTTPClient http;
   http.begin(client, url);
-  if (os_bearer_token != "") {
-    http.addHeader("Authorization", "Bearer " + os_bearer_token);
-  }
   http.setTimeout(10000);
   http.setUserAgent("RadarFlightsESP32/1.0");
   int httpCode = http.GET();
@@ -81,63 +69,87 @@ void fetchAirplanes() {
     if (httpCode == HTTP_CODE_OK) {
       apiErrorMsg = "";
       String payload = http.getString();
-      Serial.printf("Payload size: %d bytes\n", payload.length());
+      Serial.printf("Payload: %d bytes\n", payload.length());
+
+      // Filtro: sólo conservamos los 7 campos que usamos por avión
+      JsonDocument filter;
+      JsonObject acFilter = filter["aircraft"].add<JsonObject>();
+      acFilter["flight"]    = true;
+      acFilter["lat"]       = true;
+      acFilter["lon"]       = true;
+      acFilter["alt_baro"]  = true;
+      acFilter["gs"]        = true;
+      acFilter["baro_rate"] = true;
+      acFilter["track"]     = true;
 
       JsonDocument doc;
-      DeserializationError error = deserializeJson(doc, payload);
+      DeserializationError error = deserializeJson(doc, payload, DeserializationOption::Filter(filter));
 
       if (!error) {
         std::vector<Airplane> newPlanes;
-        JsonArray states = doc["states"];
+        JsonArray aircraft = doc["aircraft"];
 
-        if (states.isNull()) {
-          Serial.println("No hay aviones en esta zona.");
+        if (aircraft.isNull() || aircraft.size() == 0) {
+          Serial.println("Sin aviones en zona.");
         } else {
+          Serial.printf("Aircraft en JSON: %d\n", aircraft.size());
           int count = 0;
-          for (JsonArray state : states) {
-            // OpenSky state vector indices:
-            // 0=icao24, 1=callsign, 5=lon, 6=lat, 7=baro_alt(m),
-            // 8=on_ground, 9=velocity(m/s), 10=true_track(deg)
-            if (state.size() < 11) continue;
+          int skipped_ground = 0;
+          for (JsonObject ac : aircraft) {
+            // Descartar los que están en tierra: alt_baro puede ser el string "ground"
+            JsonVariant altVar = ac["alt_baro"];
+            if (altVar.is<const char*>()) { skipped_ground++; continue; }
+            float alt_ft = altVar.as<float>();
+            if (alt_ft <= 0) { skipped_ground++; continue; }
 
-            bool on_ground = state[8].as<bool>();
-            if (on_ground) continue;
-
-            float lat = state[6].isNull() ? 0 : state[6].as<float>();
-            float lon = state[5].isNull() ? 0 : state[5].as<float>();
-            if (lat == 0 && lon == 0) continue;
+            float lat = ac["lat"] | 0.0f;
+            float lon = ac["lon"] | 0.0f;
+            if (lat == 0.0f && lon == 0.0f) continue;
 
             Airplane p;
-            p.callsign = state[1].isNull() ? "" : state[1].as<String>();
+            const char* cs = ac["flight"];
+            p.callsign = cs ? String(cs) : "";
             p.callsign.trim();
             p.lat      = lat;
             p.lon      = lon;
-            p.altitude = state[7].isNull() ? 0 : state[7].as<float>(); // already in metres
-            p.velocity = state[9].isNull() ? 0 : state[9].as<float>() * 3.6f; // m/s → km/h
-            p.heading  = state[10].isNull() ? 0 : state[10].as<float>();
+            p.altitude = alt_ft / 3.28084f;          // pies → metros
+            p.velocity = (ac["gs"] | 0.0f) * 1.852f; // nudos → km/h
+            p.verticalRate = (ac["baro_rate"] | 0.0f) * 0.00508f; // pies/min -> m/s
+            p.heading  = ac["track"] | 0.0f;
             p.category = 0;
+
+            Serial.printf("  Avion: %s lat=%.3f lon=%.3f alt=%.0fm\n",
+                          p.callsign.c_str(), p.lat, p.lon, p.altitude);
 
             calculatePolar(p);
             newPlanes.push_back(p);
             count++;
             if (count >= pref_max_planes) break;
           }
-          Serial.printf("Aviones válidos: %d\n", count);
+          Serial.printf("En tierra: %d, En vuelo validos: %d\n", skipped_ground, count);
 
           if (dataMutex != NULL) {
             xSemaphoreTake(dataMutex, portMAX_DELAY);
 
-            // Landed / left
-            if (planes.size() > 0) {
-              for (auto& oldPlane : planes) {
-                bool found = false;
-                for (auto& newPlane : newPlanes) {
-                  if (oldPlane.callsign == newPlane.callsign && oldPlane.callsign != "") { found = true; break; }
+            // Aterrizó / salió de zona
+            for (auto& oldPlane : planes) {
+              bool found = false;
+              for (auto& newPlane : newPlanes) {
+                if (oldPlane.callsign == newPlane.callsign && oldPlane.callsign != "") { found = true; break; }
+              }
+              if (!found) {
+                ledGreenUntil = millis() + 2000;
+                if (oldPlane.distanceKm <= pref_rad) {
+                  if (oldPlane.landedTime == 0) {
+                    oldPlane.landedTime = millis();
+                  }
+                  if (millis() - oldPlane.landedTime < 6000) {
+                    newPlanes.push_back(oldPlane);
+                  }
                 }
-                if (!found) ledGreenUntil = millis() + 2000;
               }
             }
-            // New arrivals
+            // Nuevo avión en zona
             if (planes.size() > 0) {
               for (auto& newPlane : newPlanes) {
                 bool found = false;
@@ -157,15 +169,11 @@ void fetchAirplanes() {
         apiErrorMsg = "ERROR AL LEER JSON";
         addErrorLog("JSON Error: " + String(error.c_str()));
       }
-    } else if (httpCode == 429) {
-      apiErrorMsg = "LIMITE DIARIO EXCEDIDO (429)";
-      addErrorLog("HTTP 429: Rate Limit");
-    } else if (httpCode == 401 || httpCode == 403) {
-      apiErrorMsg = "ACCESO DENEGADO API (" + String(httpCode) + ")";
-      addErrorLog("HTTP " + String(httpCode) + ": Auth Error");
+
     } else {
-      apiErrorMsg = "ERROR API: " + String(httpCode);
-      addErrorLog("API Error HTTP: " + String(httpCode));
+      apiErrorMsg = "ERROR API ADSB.fi: " + String(httpCode);
+      addErrorLog("ADSB.fi HTTP: " + String(httpCode));
+      Serial.printf("ADSB.fi HTTP error: %d\n", httpCode);
     }
   } else {
     apiErrorMsg = "ERROR CONEXION API";
@@ -173,6 +181,7 @@ void fetchAirplanes() {
   }
   http.end();
 }
+
 
 
 
@@ -392,21 +401,29 @@ void fetchSunTimes() {
   }
   http.end();
 }
-void fetchElectricityData() {
-  if (WiFi.status() != WL_CONNECTED) return;
+bool fetchElectricityData() {
+  if (WiFi.status() != WL_CONNECTED) return false;
 
   struct tm timeinfo;
-  if (!getLocalTime(&timeinfo, 10)) return;
+  if (!getLocalTime(&timeinfo, 10)) return false;
+  if (timeinfo.tm_year < 120) return false; // Esperar a que sincronice por NTP (2020+)
 
-  char url[150];
-  sprintf(url, "https://api.esios.ree.es/archives/70/download?date=%04d-%02d-%02d&format=json", timeinfo.tm_year + 1900, timeinfo.tm_mon + 1, timeinfo.tm_mday);
-  
+  // REData API: devuelve valores float directamente, sin necesidad de token
+  char startDate[30], endDate[30];
+  sprintf(startDate, "%04d-%02d-%02dT00:00", timeinfo.tm_year + 1900, timeinfo.tm_mon + 1, timeinfo.tm_mday);
+  sprintf(endDate,   "%04d-%02d-%02dT23:59", timeinfo.tm_year + 1900, timeinfo.tm_mon + 1, timeinfo.tm_mday);
+
+  String url = String("https://apidatos.ree.es/es/datos/mercados/precios-mercados-tiempo-real"
+                      "?time_trunc=hour&geo_limit=peninsular&start_date=") + startDate + "&end_date=" + endDate;
+
+  WiFiClientSecure client;
+  client.setInsecure();
   HTTPClient http;
-  http.begin(url);
-  http.setTimeout(8000);
-  http.addHeader("User-Agent", "Mozilla/5.0");
+  http.begin(client, url);
+  http.setTimeout(10000);
   http.addHeader("Accept", "application/json");
-  
+  http.addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+
   int httpCode = http.GET();
   if (httpCode > 0) {
     if (httpCode == HTTP_CODE_OK) {
@@ -414,40 +431,55 @@ void fetchElectricityData() {
       
       JsonDocument doc;
       DeserializationError error = deserializeJson(doc, payload);
-      
+
       if (!error) {
-        JsonArray pvpc = doc["PVPC"];
-        if (!pvpc.isNull() && pvpc.size() >= 24) {
-          bool anyPrice = false;
-          for (int h = 0; h < 24; h++) {
-            String pcb_str = pvpc[h]["PCB"].as<String>();
-            pcb_str.replace(",", "."); // Convert 123,45 to 123.45
-            electricity_prices[h] = pcb_str.toFloat() / 1000.0f;
-            if (electricity_prices[h] > 0.0001f) anyPrice = true;
+        // included[0] = PVPC, included[1] = Precio mercado spot
+        JsonArray included = doc["included"];
+        bool found = false;
+        for (JsonObject entry : included) {
+          if (String(entry["type"].as<const char*>()) == "PVPC") {
+            JsonArray values = entry["attributes"]["values"];
+            if (!values.isNull() && values.size() >= 24) {
+              bool anyPrice = false;
+              for (int h = 0; h < 24 && h < (int)values.size(); h++) {
+                electricity_prices[h] = values[h]["value"].as<float>() / 1000.0f; // MWh → kWh
+                if (electricity_prices[h] > 0.0001f) anyPrice = true;
+              }
+              if (anyPrice) {
+                electricity_valid = true;
+                lastElectricityFetch = millis();
+                found = true;
+                Serial.printf("Precios luz cargados: %.4f - %.4f €/kWh\n", electricity_prices[0], electricity_prices[23]);
+                http.end();
+                return true;
+              } else {
+                electricity_valid = false;
+              }
+            }
+            break;
           }
-          if (anyPrice) {
-            electricity_valid = true;
-            lastElectricityFetch = millis();
-          } else {
-            electricity_valid = false;
-          }
-        } else {
+        }
+        if (!found) {
           electricity_valid = false;
-          addErrorLog("Electricity JSON array missing");
+          addErrorLog("Electricity: PVPC no encontrado en JSON");
         }
       } else {
         electricity_valid = false;
-        addErrorLog("Electricity JSON err");
+        Serial.print("Electricity JSON err: "); Serial.println(error.c_str());
+        addErrorLog("Electricity JSON err: " + String(error.c_str()));
       }
     } else {
       electricity_valid = false;
       addErrorLog("Electricity HTTP " + String(httpCode));
+      Serial.printf("Electricity HTTP error: %d\n", httpCode);
     }
   } else {
     electricity_valid = false;
     addErrorLog("Electricity API failed");
+    Serial.println("Electricity conn error");
   }
   http.end();
+  return false;
 }
 void fetchAirQuality() {
   if (WiFi.status() != WL_CONNECTED) return;
@@ -490,6 +522,10 @@ void fetchAirQuality() {
       if (dataMutex != NULL) {
         xSemaphoreTake(dataMutex, portMAX_DELAY);
         currentAQI = newAQI;
+        for (int i = 0; i < 23; i++) {
+          aqiHistory[i] = aqiHistory[i+1];
+        }
+        aqiHistory[23] = newAQI.aqi;
         xSemaphoreGive(dataMutex);
       }
       Serial.printf("AQI: %d, PM2.5: %.1f, Estacion: %s\n", newAQI.aqi, newAQI.pm25, newAQI.stationName.c_str());

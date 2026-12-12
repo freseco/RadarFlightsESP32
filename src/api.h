@@ -10,7 +10,7 @@ void fetchISSLocation();
 void fetchISSPass();
 void fetchSunTimes();
 void fetchOpenMeteoWeather();
-void fetchElectricityData();
+bool fetchElectricityData();
 void fetchAirQuality();
 void fetchCryptoData();
 void fetchForecast();
