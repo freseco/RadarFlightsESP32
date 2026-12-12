@@ -27,12 +27,17 @@ const char* htmlForm = R"=====(
     summary::after { content: ' ▼'; float: right; color: #888; }
     details[open] summary::after { content: ' ▲'; }
     details[open] summary { border-bottom: 1px solid #333; margin-bottom: 10px; padding-bottom: 10px; }
+    .pw-wrap { position: relative; }
+    .pw-wrap input { padding-right: 42px; }
+    .secret { -webkit-text-security: disc; text-security: disc; }
+    .pw-eye { position: absolute; right: 12px; top: 50%; transform: translateY(-40%); cursor: pointer; user-select: none; font-size: 18px; opacity: 0.7; }
+    .pw-eye:hover { opacity: 1; }
   </style>
 </head>
 <body>
   <h2>⚙️ Ajustes del Radar</h2>
   <p class="sub">Configura tu dispositivo</p>
-  <form action='/save' method='POST'>
+  <form action='/save' method='POST' autocomplete='off'>
   <div style='position: absolute; top: 20px; right: 20px; font-size: 28px; cursor: pointer;'>
     <span id='flag_es' onclick='document.getElementById("langHidden").value="es"; changeLang("es"); document.getElementById("flag_es").style.opacity="1"; document.getElementById("flag_en").style.opacity="0.3";' style='%OPACITY_ES% margin-right: 10px;'>🇪🇸</span>
     <span id='flag_en' onclick='document.getElementById("langHidden").value="en"; changeLang("en"); document.getElementById("flag_en").style.opacity="1"; document.getElementById("flag_es").style.opacity="0.3";' style='%OPACITY_EN%'>🇬🇧</span>
@@ -41,12 +46,12 @@ const char* htmlForm = R"=====(
     <details>
       <summary>📶 Conexión WiFi</summary>
       <label>🌐 Red WiFi (Nombre):</label>
-      <input list='wifi_networks' name='ssid' value='%SSID%'>
+      <input list='wifi_networks' name='ssid' value='%SSID%' autocomplete='off'>
       <datalist id='wifi_networks'>
         %WIFI_OPTIONS%
       </datalist>
       <label>🔑 Contraseña WiFi:</label>
-      <input type='password' name='pass' value='%PASS%'>
+      <div class='pw-wrap'><input type='text' class='secret' name='pass' value='%PASS%' autocomplete='off' autocapitalize='off' spellcheck='false'><span class='pw-eye' onclick='this.previousElementSibling.classList.toggle("secret")' title='Mostrar/Ocultar'>👁️</span></div>
     </details>
     
     <details>
@@ -97,9 +102,9 @@ const char* htmlForm = R"=====(
 
       <label style="margin-top: 25px; color: #4CAF50; border-top: 1px solid #333; padding-top: 15px;">🌐 OpenSky Network (Opcional - Más límite API):</label>
       <label>👤 Client ID (OpenSky):</label>
-      <input type='text' name='os_user' value='%OS_USER%' placeholder='Tu Client ID'>
+      <input type='text' name='os_user' value='%OS_USER%' placeholder='Tu Client ID' autocomplete='off'>
       <label>🔑 Client Secret (OpenSky):</label>
-      <input type='password' name='os_pass' value='%OS_PASS%' placeholder='Tu Client Secret'>
+      <div class='pw-wrap'><input type='text' class='secret' name='os_pass' value='%OS_PASS%' placeholder='Tu Client Secret' autocomplete='off' autocapitalize='off' spellcheck='false'><span class='pw-eye' onclick='this.previousElementSibling.classList.toggle("secret")' title='Mostrar/Ocultar'>👁️</span></div>
       <small style='color:#aaa'>Si tienes errores '429', ve a tu perfil de OpenSky y crea un API Client. Pon aquí el Client ID y Secret. (Autenticación OAuth2 Bearer token)</small>
     </details>
 
@@ -177,7 +182,6 @@ const char* htmlForm = R"=====(
         <div class="chk-container"><input type='checkbox' name='sh_eclock' value='1' %CHK_ECLOCK%> Reloj Luz (Esfera)</div>
         <div class="chk-container"><input type='checkbox' name='sh_aqi' value='1' %CHK_AQI%> 🌬️ Calidad del Aire (AQI)</div>
         <div class="chk-container"><input type='checkbox' name='sh_crypto' value='1' %CHK_CRYPTO%> 📈 Gráfica Criptomonedas (Coinbase)</div>
-        <div class="chk-container"><input type='checkbox' name='sh_rrain' value='1' %CHK_RRAIN%> 🌧️ Radar de Lluvia</div>
         <div class="chk-container"><input type='checkbox' name='sh_casio' value='1' %CHK_CASIO%> ⌚ Casio F-91W</div>
       </div>
       <label>💰 Criptomoneda (Coinbase EUR):</label>
@@ -320,8 +324,9 @@ const char* htmlForm = R"=====(
       // Let's select labels by traversing previous element sibling of inputs
       const setLabelByInputName = (name, text) => {
          const inp = document.querySelector(`[name='${name}']`);
-         if(inp && inp.previousElementSibling && inp.previousElementSibling.tagName === 'LABEL') {
-           inp.previousElementSibling.innerText = text;
+         const target = (inp && inp.parentElement && inp.parentElement.classList.contains('pw-wrap')) ? inp.parentElement : inp;
+         if(target && target.previousElementSibling && target.previousElementSibling.tagName === 'LABEL') {
+           target.previousElementSibling.innerText = text;
          }
       };
       
@@ -637,7 +642,6 @@ void handleRoot() {
   html.replace("%CHK_ECLOCK%", pref_show_elec_clock ? "checked" : "");
   html.replace("%CHK_AQI%", pref_show_aqi ? "checked" : "");
   html.replace("%CHK_CRYPTO%", pref_show_crypto ? "checked" : "");
-  html.replace("%CHK_RRAIN%", pref_show_rain_radar ? "checked" : "");
   html.replace("%CHK_CASIO%", pref_show_casio ? "checked" : "");
   
   // Crypto setup
@@ -739,7 +743,6 @@ void handleSave() {
   pref_show_elec_clock = server.hasArg("sh_eclock");
   pref_show_aqi = server.hasArg("sh_aqi");
   pref_show_crypto = server.hasArg("sh_crypto");
-  pref_show_rain_radar = server.hasArg("sh_rrain");
   pref_show_casio = server.hasArg("sh_casio");
 
   preferences.putBool("sh_radar", pref_show_radar);
@@ -755,7 +758,6 @@ void handleSave() {
   preferences.putBool("sh_eclock", pref_show_elec_clock);
   preferences.putBool("sh_aqi", pref_show_aqi);
   preferences.putBool("sh_crypto", pref_show_crypto);
-  preferences.putBool("sh_rrain", pref_show_rain_radar);
   preferences.putBool("sh_casio", pref_show_casio);
   
   if (server.hasArg("crypto_coin")) {

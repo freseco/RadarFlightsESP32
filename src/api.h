@@ -13,5 +13,3 @@ void fetchOpenMeteoWeather();
 bool fetchElectricityData();
 void fetchAirQuality();
 void fetchCryptoData();
-void fetchForecast();
-void fetchRainViewerPath();

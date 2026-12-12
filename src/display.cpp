@@ -184,8 +184,39 @@ void drawPlanes() {
     float s_rad = sin(headRad);
     
     auto rotate = [&](float x, float y, int& outX, int& outY) {
-      outX = px + (x * c_rad - y * s_rad);
-      outY = py + (x * s_rad + y * c_rad);
+      outX = px + (int)roundf(x * c_rad - y * s_rad);
+      outY = py + (int)roundf(x * s_rad + y * c_rad);
+    };
+
+    auto drawAirliner = [&](float s) {
+      int nX, nY, tX, tY, fLX, fLY, fRX, fRY;
+      rotate(8.0f * s, 0.0f, nX, nY);
+      rotate(-8.0f * s, 0.0f, tX, tY);
+      rotate(1.0f * s, -1.2f * s, fLX, fLY);
+      rotate(1.0f * s,  1.2f * s, fRX, fRY);
+
+      int wLeadX, wLeadY, wTrailX, wTrailY, wLX, wLY, wRX, wRY;
+      rotate(3.0f * s, 0.0f, wLeadX, wLeadY);
+      rotate(-1.2f * s, 0.0f, wTrailX, wTrailY);
+      rotate(-3.0f * s, -7.8f * s, wLX, wLY);
+      rotate(-3.0f * s,  7.8f * s, wRX, wRY);
+
+      int stLeadX, stLeadY, stTrailX, stTrailY, stLX, stLY, stRX, stRY;
+      rotate(-4.8f * s, 0.0f, stLeadX, stLeadY);
+      rotate(-7.2f * s, 0.0f, stTrailX, stTrailY);
+      rotate(-8.0f * s, -3.6f * s, stLX, stLY);
+      rotate(-8.0f * s,  3.6f * s, stRX, stRY);
+
+      // Fuselaje
+      spr.fillTriangle(nX, nY, fLX, fLY, fRX, fRY, planeColor);
+      spr.fillTriangle(tX, tY, fLX, fLY, fRX, fRY, planeColor);
+      spr.drawLine(nX, nY, tX, tY, planeColor);
+      // Alas principales en flecha
+      spr.fillTriangle(wLeadX, wLeadY, wTrailX, wTrailY, wLX, wLY, planeColor);
+      spr.fillTriangle(wLeadX, wLeadY, wTrailX, wTrailY, wRX, wRY, planeColor);
+      // Estabilizadores de cola
+      spr.fillTriangle(stLeadX, stLeadY, stTrailX, stTrailY, stLX, stLY, planeColor);
+      spr.fillTriangle(stLeadX, stLeadY, stTrailX, stTrailY, stRX, stRY, planeColor);
     };
 
     if (p.category == 8) { // Helicóptero
@@ -221,36 +252,27 @@ void drawPlanes() {
     } else if (p.category == 16 || p.category == 17) { // Vehículos de superficie
       spr.fillRect(px - 2, py - 2, 5, 5, planeColor);
     } else if (p.category == 1) { // Avioneta / Avión Pequeño
-      int nX, nY, wlX, wlY, wrX, wrY, tailX, tailY;
-      rotate(4, 0, nX, nY);       
-      rotate(0, -4, wlX, wlY);   
-      rotate(0, 4, wrX, wrY);    
-      rotate(-4, 0, tailX, tailY); 
-      spr.drawLine(nX, nY, tailX, tailY, planeColor); 
-      spr.drawLine(wlX, wlY, wrX, wrY, planeColor);   
+      int nX, nY, wlX, wlY, wrX, wrY, tailX, tailY, tlX, tlY, trX, trY;
+      rotate(5, 0, nX, nY);
+      rotate(1, -5, wlX, wlY);
+      rotate(1, 5, wrX, wrY);
+      rotate(-5, 0, tailX, tailY);
+      rotate(-4, -2.5f, tlX, tlY);
+      rotate(-4,  2.5f, trX, trY);
+      spr.drawLine(nX, nY, tailX, tailY, planeColor);
+      spr.drawLine(wlX, wlY, wrX, wrY, planeColor);
+      spr.drawLine(tlX, tlY, trX, trY, planeColor);
     } else if (p.category == 5) { // Avión Pesado (Jumbo)
-      int nX, nY, wlX, wlY, wrX, wrY, rootX, rootY;
-      rotate(10, 0, nX, nY);       
-      rotate(-7, -8, wlX, wlY);   
-      rotate(-7, 8, wrX, wrY);    
-      rotate(-4, 0, rootX, rootY); 
-      spr.fillTriangle(nX, nY, wlX, wlY, rootX, rootY, planeColor);
-      spr.fillTriangle(nX, nY, wrX, wrY, rootX, rootY, planeColor);
+      drawAirliner(1.25f);
     } else { // Avión Comercial Estándar
-      int nX, nY, wlX, wlY, wrX, wrY, rootX, rootY;
-      rotate(7, 0, nX, nY);       
-      rotate(-5, -5, wlX, wlY);   
-      rotate(-5, 5, wrX, wrY);    
-      rotate(-2, 0, rootX, rootY); 
-      spr.fillTriangle(nX, nY, wlX, wlY, rootX, rootY, planeColor);
-      spr.fillTriangle(nX, nY, wrX, wrY, rootX, rootY, planeColor);
+      drawAirliner(1.0f);
     }
     
     String cs = p.callsign;
     cs.trim(); 
     
     spr.setTextDatum(ML_DATUM);
-    int textX = px + 8;
+    int textX = px + 10;
     
     bool hasCs = (cs.length() > 0);
     bool hasAlt = (p.altitude > 0);
@@ -1978,60 +2000,61 @@ struct ZodiacSign {
   const char* dateRange_es;
   const char* dateRange_en;
   int starCount;
-  int8_t stars[15][2]; // x, y (relative to center)
+  int8_t stars[15][2]; // x, y (pixels relative to constellation center, J2000 sky projection)
   int lineCount;
-  int8_t lines[15][2]; // idx1, idx2
+  int8_t lines[16][2]; // idx1, idx2
+  int8_t mainStar;     // brightest / alpha star index
 };
 
 const ZodiacSign zodiacs[12] = {
-  // 0: Capricornio
-  {"Capricornio", "Capricorn", "♑", "22 Dic - 19 Ene", "Dec 22 - Jan 19", 9, 
-    {{-30,-20}, {-10,-30}, {10,-20}, {20,0}, {10,20}, {-10,15}, {-25,5}, {25,-25}, {15,30}}, 
-    8, {{0,1}, {1,2}, {2,3}, {3,4}, {4,5}, {5,6}, {2,7}, {4,8}}},
-  // 1: Acuario
-  {"Acuario", "Aquarius", "♒", "20 Ene - 18 Feb", "Jan 20 - Feb 18", 10,
-    {{-40,-10}, {-20,-20}, {0,-10}, {20,-20}, {40,-10}, {-40,10}, {-20,0}, {0,10}, {20,0}, {40,10}},
-    8, {{0,1}, {1,2}, {2,3}, {3,4}, {5,6}, {6,7}, {7,8}, {8,9}}},
-  // 2: Piscis
-  {"Piscis", "Pisces", "♓", "19 Feb - 20 Mar", "Feb 19 - Mar 20", 11,
-    {{-30,20}, {-40,0}, {-30,-20}, {-20,0}, {0,5}, {20,10}, {30,25}, {40,15}, {30,5}, {30,-5}, {15,-15}},
-    10, {{0,1}, {1,2}, {2,3}, {3,0}, {3,4}, {4,5}, {5,6}, {6,7}, {7,8}, {8,5}}},
-  // 3: Aries
+  // 0: Capricornio (Algedi, Dabih -> ω Cap -> Deneb Algedi -> triángulo clásico)
+  {"Capricornio", "Capricorn", "♑", "22 Dic - 19 Ene", "Dec 22 - Jan 19", 10,
+    {{74,-51}, {69,-35}, {27,39}, {18,51}, {-40,19}, {-58,-1}, {-63,-21}, {-74,-25}, {-33,-20}, {-6,-18}},
+    10, {{0,1}, {1,2}, {2,3}, {3,4}, {4,5}, {5,6}, {6,7}, {7,8}, {8,9}, {9,1}}, 7},
+  // 1: Acuario (Sadalsuud, Sadalmelik, urna en "Y" y chorros hacia Skat)
+  {"Acuario", "Aquarius", "♒", "20 Ene - 18 Feb", "Jan 20 - Feb 18", 13,
+    {{74,9}, {69,7}, {29,-6}, {-5,-28}, {-21,-23}, {-24,-35}, {-28,-29}, {-35,-29}, {-16,2}, {-52,2}, {-74,-5}, {-54,35}, {-49,26}},
+    12, {{0,1}, {1,2}, {2,3}, {3,4}, {4,6}, {5,6}, {6,7}, {3,8}, {8,9}, {9,10}, {9,12}, {12,11}}, 3},
+  // 2: Piscis (Anillo occidental "Circlet", lazo en V en Alrescha y pez norte)
+  {"Piscis", "Pisces", "♓", "19 Feb - 20 Mar", "Feb 19 - Mar 20", 14,
+    {{74,45}, {65,53}, {52,51}, {53,37}, {64,34}, {36,32}, {-21,29}, {-56,37}, {-74,47}, {-59,24}, {-46,1}, {-29,-53}, {-36,-42}, {-31,-33}},
+    15, {{0,1}, {1,2}, {2,3}, {3,4}, {4,0}, {2,5}, {5,6}, {6,7}, {7,8}, {8,9}, {9,10}, {10,13}, {13,11}, {11,12}, {12,13}}, 10},
+  // 3: Aries (Arco curvo real: 41 Ari, Hamal, Sheratan, Mesarthim)
   {"Aries", "Aries", "♈", "21 Mar - 19 Abr", "Mar 21 - Apr 19", 4,
-    {{-30,20}, {-10,-10}, {10,0}, {30,-15}},
-    3, {{0,1}, {1,2}, {2,3}}},
-  // 4: Tauro
-  {"Tauro", "Taurus", "♉", "20 Abr - 20 May", "Apr 20 - May 20", 8,
-    {{-30,-30}, {-10,0}, {10,-10}, {30,-30}, {0,10}, {5,25}, {10,40}, {-5,15}},
-    7, {{0,1}, {1,2}, {2,3}, {1,4}, {2,4}, {4,7}, {7,5}}},
-  // 5: Géminis
-  {"Géminis", "Gemini", "♊", "21 May - 20 Jun", "May 21 - Jun 20", 9,
-    {{-20,-30}, {-10,-10}, {-20,10}, {-30,30}, {20,-25}, {10,-5}, {20,15}, {30,35}, {0,-15}},
-    8, {{0,1}, {1,2}, {2,3}, {4,5}, {5,6}, {6,7}, {1,5}, {2,6}}},
-  // 6: Cáncer
+    {{-58,-36}, {28,-2}, {54,22}, {57,36}},
+    3, {{0,1}, {1,2}, {2,3}}, 1},
+  // 4: Tauro (V de las Híades + Aldebarán + dos cuernos Elnath y Tianguan)
+  {"Tauro", "Taurus", "♉", "20 Abr - 20 May", "Apr 20 - May 20", 10,
+    {{-61,-53}, {-74,-18}, {4,-9}, {11,-1}, {14,8}, {4,7}, {-4,4}, {36,23}, {74,36}, {33,53}},
+    9, {{0,2}, {2,3}, {3,4}, {1,6}, {6,5}, {5,4}, {4,7}, {7,8}, {7,9}}, 6},
+  // 5: Géminis (Cástor y Pólux unidos por hombros y cuerpos paralelos)
+  {"Géminis", "Gemini", "♊", "21 May - 20 Jun", "May 21 - Jun 20", 13,
+    {{-43,-46}, {-14,-37}, {9,-58}, {21,-9}, {47,5}, {57,5}, {-57,-25}, {-55,-5}, {-25,8}, {-5,16}, {28,39}, {19,58}, {-32,-24}},
+    12, {{0,1}, {1,2}, {1,3}, {3,4}, {4,5}, {0,12}, {12,6}, {6,7}, {6,8}, {8,9}, {9,10}, {8,11}}, 6},
+  // 6: Cáncer (Y invertida clásica: ι Cnc, Asellus Borealis/Australis, Acubens y Tarf)
   {"Cáncer", "Cancer", "♋", "21 Jun - 22 Jul", "Jun 21 - Jul 22", 5,
-    {{-30,-20}, {-10,0}, {10,-10}, {30,10}, {10,30}},
-    4, {{0,1}, {1,2}, {2,3}, {1,4}}},
-  // 7: Leo
-  {"Leo", "Leo", "♌", "23 Jul - 22 Ago", "Jul 23 - Aug 22", 9,
-    {{-30,-20}, {-20,-40}, {0,-35}, {10,-15}, {-10,0}, {20,10}, {40,0}, {30,20}, {10,25}},
-    8, {{0,1}, {1,2}, {2,3}, {3,4}, {3,5}, {5,6}, {6,7}, {7,8}}},
-  // 8: Virgo
-  {"Virgo", "Virgo", "♍", "23 Ago - 22 Sep", "Aug 23 - Sep 22", 10,
-    {{-40,0}, {-20,10}, {-10,-10}, {10,-20}, {20,0}, {30,-15}, {40,10}, {30,30}, {10,20}, {0,35}},
-    9, {{0,1}, {1,2}, {2,3}, {3,4}, {4,5}, {5,6}, {6,7}, {7,8}, {8,9}}},
-  // 9: Libra
+    {{-13,-58}, {-8,-15}, {-9,5}, {-30,42}, {30,58}},
+    4, {{0,1}, {1,2}, {2,3}, {2,4}}, 4},
+  // 7: Leo (La Hoz / cabeza con Régulo + cuerpo + triángulo trasero hasta Denébola)
+  {"Leo", "Leo", "♌", "23 Jul - 22 Ago", "Jul 23 - Aug 22", 10,
+    {{74,-18}, {59,-22}, {51,-32}, {26,-20}, {22,-4}, {36,10}, {35,32}, {-37,-7}, {-37,16}, {-74,20}},
+    11, {{0,1}, {1,2}, {2,3}, {3,4}, {4,5}, {5,6}, {4,7}, {6,8}, {7,8}, {7,9}, {8,9}}, 6},
+  // 8: Virgo (Rombo central con Porrima, Vindemiatrix y Spica + extremidades)
+  {"Virgo", "Virgo", "♍", "23 Ago - 22 Sep", "Aug 23 - Sep 22", 11,
+    {{74,-7}, {49,2}, {30,4}, {18,-12}, {12,-38}, {-15,2}, {-7,38}, {-39,-5}, {-51,20}, {-74,19}, {-48,35}},
+    13, {{0,1}, {1,2}, {2,3}, {3,4}, {3,5}, {5,2}, {2,6}, {6,5}, {5,7}, {5,8}, {8,9}, {6,10}, {10,8}}, 6},
+  // 9: Libra (Balanza clásica: Zubeneschamali, Zubenelgenubi, Zubenelhakrabi y platillos)
   {"Libra", "Libra", "♎", "23 Sep - 22 Oct", "Sep 23 - Oct 22", 6,
-    {{-30,10}, {-15,-10}, {15,-15}, {30,0}, {0,15}, {-10,25}},
-    5, {{0,1}, {1,2}, {2,3}, {1,4}, {4,5}}},
-  // 10: Escorpio
-  {"Escorpio", "Scorpio", "♏", "23 Oct - 21 Nov", "Oct 23 - Nov 21", 12,
-    {{-30,-10}, {-20,-20}, {0,-25}, {20,-15}, {10,5}, {0,20}, {-10,35}, {10,40}, {25,30}, {35,15}, {45,25}, {50,10}},
-    11, {{0,1}, {1,2}, {2,3}, {3,4}, {4,5}, {5,6}, {6,7}, {7,8}, {8,9}, {9,10}, {10,11}}},
-  // 11: Sagitario
+    {{-3,-58}, {32,-20}, {-28,-27}, {14,32}, {-30,48}, {-32,58}},
+    6, {{0,1}, {0,2}, {1,2}, {1,3}, {2,4}, {4,5}}, 0},
+  // 10: Escorpio (Pinzas triples, Antares y cola curva en J hasta Shaula/Lesath)
+  {"Escorpio", "Scorpio", "♏", "23 Oct - 21 Nov", "Oct 23 - Nov 21", 14,
+    {{49,-58}, {54,-44}, {56,-27}, {33,-29}, {25,-25}, {18,-16}, {3,14}, {-1,54}, {-20,58}, {-46,57}, {-56,43}, {-51,37}, {-42,28}, {-39,29}},
+    13, {{0,1}, {1,2}, {1,3}, {3,4}, {4,5}, {5,6}, {6,7}, {7,8}, {8,9}, {9,10}, {10,11}, {11,12}, {12,13}}, 4},
+  // 11: Sagitario (La clásica Tetera: pico, tapa, cuerpo y asa)
   {"Sagitario", "Sagittarius", "♐", "22 Nov - 21 Dic", "Nov 22 - Dec 21", 8,
-    {{-30,20}, {-10,0}, {10,-20}, {30,-40}, {0,-10}, {-20,-20}, {20,-10}, {40,0}},
-    7, {{0,1}, {1,2}, {2,3}, {1,4}, {4,5}, {2,6}, {6,7}}}
+    {{74,6}, {38,-1}, {30,50}, {20,-50}, {-22,-32}, {-45,-40}, {-74,-24}, {-62,0}},
+    11, {{0,1}, {0,2}, {1,2}, {1,3}, {3,4}, {1,4}, {2,7}, {4,7}, {4,5}, {5,6}, {6,7}}, 2}
 };
 
 int getZodiacIndex(int month, int day) {
@@ -2096,31 +2119,39 @@ void drawZodiacUI(struct tm* timeinfo) {
   
   // Drawing constellation
   int cx = centerX;
-  int cy = centerY + 15; // offset slightly down
-  float scale = 1.8;
+  int cy = centerY + 8; // centered cleanly between header (y=48) and bottom edge
+  float scale = 1.0f;
   
   // Lines
   for (int i = 0; i < z.lineCount; i++) {
     int idx1 = z.lines[i][0];
     int idx2 = z.lines[i][1];
-    int x1 = cx + z.stars[idx1][0] * scale;
-    int y1 = cy + z.stars[idx1][1] * scale;
-    int x2 = cx + z.stars[idx2][0] * scale;
-    int y2 = cy + z.stars[idx2][1] * scale;
-    spr.drawLine(x1, y1, x2, y2, spr.color565(80, 80, 150));
+    int x1 = cx + (int)roundf(z.stars[idx1][0] * scale);
+    int y1 = cy + (int)roundf(z.stars[idx1][1] * scale);
+    int x2 = cx + (int)roundf(z.stars[idx2][0] * scale);
+    int y2 = cy + (int)roundf(z.stars[idx2][1] * scale);
+    spr.drawLine(x1, y1, x2, y2, spr.color565(75, 105, 185));
   }
   
   // Stars with subtle twinkling
   for (int i = 0; i < z.starCount; i++) {
-    int x = cx + z.stars[i][0] * scale;
-    int y = cy + z.stars[i][1] * scale;
+    int x = cx + (int)roundf(z.stars[i][0] * scale);
+    int y = cy + (int)roundf(z.stars[i][1] * scale);
     
     // twinkle effect based on time and star index
     float phase = (now * 0.002) + (i * 1.5);
-    int r = 2 + sin(phase); // radius 1 to 3
+    bool isMain = (i == z.mainStar);
+    int r = (isMain ? 3 : 2) + (int)roundf(0.6f * sin(phase));
     
-    spr.fillCircle(x, y, r, spr.color565(200, 220, 255));
-    spr.drawCircle(x, y, r + 1, spr.color565(100, 120, 200));
+    if (isMain) {
+      spr.drawCircle(x, y, r + 2, spr.color565(130, 110, 60));
+      spr.drawLine(x - r - 3, y, x + r + 3, y, spr.color565(200, 190, 130));
+      spr.drawLine(x, y - r - 3, x, y + r + 3, spr.color565(200, 190, 130));
+      spr.fillCircle(x, y, r, spr.color565(255, 245, 200));
+    } else {
+      spr.fillCircle(x, y, r, spr.color565(210, 230, 255));
+      spr.drawCircle(x, y, r + 1, spr.color565(90, 120, 200));
+    }
   }
   
   // Text
@@ -2313,37 +2344,25 @@ void drawElecClockUI(struct tm* timeinfo) {
     if (h == timeinfo->tm_hour) {
       // Highlight current hour ring segment
       if ((millis() / 1000) % 2 == 0) {
-        spr.drawArc(centerX, centerY, 118, 92, start_a, end_a, getPriceColor(electricity_prices[h]), TFT_BLACK, false);
+        spr.drawArc(centerX, centerY, 118, 93, start_a, end_a, getPriceColor(electricity_prices[h]), TFT_BLACK, false);
       }
       // If odd second, do nothing so it leaves a black gap (blinks)
     } else {
-      spr.drawArc(centerX, centerY, 115, 95, start_a, end_a, getPriceColor(electricity_prices[h]), TFT_BLACK, false);
+      spr.drawArc(centerX, centerY, 115, 96, start_a, end_a, getPriceColor(electricity_prices[h]), TFT_BLACK, false);
     }
   }
 
   // Draw ticks to separate hours
   for (int i=0; i<24; i++) {
     float a = i * 15 * DEG_TO_RAD - PI/2.0;
-    int x1 = centerX + cos(a) * 95;
-    int y1 = centerY + sin(a) * 95;
+    int x1 = centerX + cos(a) * 96;
+    int y1 = centerY + sin(a) * 96;
     int x2 = centerX + cos(a) * 115;
     int y2 = centerY + sin(a) * 115;
     spr.drawLine(x1, y1, x2, y2, TFT_BLACK);
   }
 
-  // Draw hour labels
-  spr.setTextDatum(MC_DATUM);
-  spr.setTextColor(TFT_LIGHTGREY);
-  spr.setTextFont(2);
-  spr.setTextSize(1);
-  for (int i=0; i<24; i+=6) {
-    float a = i * 15 * DEG_TO_RAD - PI/2.0;
-    int lx = centerX + cos(a) * 72;
-    int ly = centerY + sin(a) * 72;
-    spr.drawString(String(i), lx, ly);
-  }
-
-  // Draw Sunlight Inner Arc
+  // Draw Sunlight Inner Arc (slim arc right inside the 24h ring)
   if (sunriseTimeStr != "--:--" && sunsetTimeStr != "--:--") {
     float sunriseHour = sunriseTimeStr.substring(0, 2).toFloat() + sunriseTimeStr.substring(3, 5).toFloat() / 60.0;
     float sunsetHour = sunsetTimeStr.substring(0, 2).toFloat() + sunsetTimeStr.substring(3, 5).toFloat() / 60.0;
@@ -2351,27 +2370,48 @@ void drawElecClockUI(struct tm* timeinfo) {
     int sun_end = ((int)(sunsetHour * 15) + 180) % 360;
     
     if (sun_start > sun_end) {
-      spr.drawArc(centerX, centerY, 94, 88, sun_start, 360, TFT_YELLOW, TFT_BLACK, false);
-      spr.drawArc(centerX, centerY, 94, 88, 0, sun_end, TFT_YELLOW, TFT_BLACK, false);
+      spr.drawArc(centerX, centerY, 93, 89, sun_start, 360, TFT_YELLOW, TFT_BLACK, false);
+      spr.drawArc(centerX, centerY, 93, 89, 0, sun_end, TFT_YELLOW, TFT_BLACK, false);
     } else {
-      spr.drawArc(centerX, centerY, 94, 88, sun_start, sun_end, TFT_YELLOW, TFT_BLACK, false);
+      spr.drawArc(centerX, centerY, 93, 89, sun_start, sun_end, TFT_YELLOW, TFT_BLACK, false);
     }
     
-    // Dibujar un sol en el medio del arco de luz solar
+    // Dibujar un sol pequeño centrado sobre el arco de luz solar
     float mid_sun_angle = (sun_start + sun_end) / 2.0f;
     if (sun_start > sun_end) {
       mid_sun_angle = (sun_start + sun_end + 360.0f) / 2.0f;
       if (mid_sun_angle >= 360.0f) mid_sun_angle -= 360.0f;
     }
     float sun_rad = (mid_sun_angle + 90.0f) * M_PI / 180.0f;
-    int sx = centerX + cos(sun_rad) * 82;
-    int sy = centerY + sin(sun_rad) * 82;
+    int sx = centerX + (int)roundf(cos(sun_rad) * 91.0f);
+    int sy = centerY + (int)roundf(sin(sun_rad) * 91.0f);
     
-    spr.fillCircle(sx, sy, 5, TFT_YELLOW);
+    spr.fillCircle(sx, sy, 4, TFT_YELLOW);
     for (int i = 0; i < 8; i++) {
       float ra = (i * 45) * M_PI / 180.0f;
-      spr.drawLine(sx + cos(ra) * 6, sy + sin(ra) * 6, sx + cos(ra) * 9, sy + sin(ra) * 9, TFT_YELLOW);
+      spr.drawLine(sx + (int)roundf(cos(ra) * 5.0f), sy + (int)roundf(sin(ra) * 5.0f),
+                   sx + (int)roundf(cos(ra) * 7.0f), sy + (int)roundf(sin(ra) * 7.0f), TFT_YELLOW);
     }
+  }
+
+  // Subtle tick dots for intermediate 3h marks (3, 9, 15, 21)
+  for (int i = 3; i < 24; i += 6) {
+    float a = i * 15 * DEG_TO_RAD - PI/2.0;
+    int dx = centerX + (int)roundf(cos(a) * 82.0f);
+    int dy = centerY + (int)roundf(sin(a) * 82.0f);
+    spr.fillCircle(dx, dy, 1, spr.color565(120, 130, 145));
+  }
+
+  // Draw hour labels (0, 6, 12, 18) with generous separation from center price
+  spr.setTextDatum(MC_DATUM);
+  spr.setTextColor(spr.color565(220, 225, 235));
+  spr.setTextFont(2);
+  spr.setTextSize(1);
+  for (int i=0; i<24; i+=6) {
+    float a = i * 15 * DEG_TO_RAD - PI/2.0;
+    int lx = centerX + (int)roundf(cos(a) * 78.0f);
+    int ly = centerY + (int)roundf(sin(a) * 78.0f);
+    spr.drawString(String(i), lx, ly);
   }
 
   // Info in center
@@ -2381,59 +2421,61 @@ void drawElecClockUI(struct tm* timeinfo) {
   
   // Max (Top)
   spr.setTextSize(1);
-  spr.setTextColor(TFT_RED);
+  spr.setTextColor(spr.color565(255, 95, 95));
   spr.setTextFont(2);
   sprintf(buf, "Max: %.3f", p_max);
-  spr.drawString(String(buf), centerX, centerY - 45);
+  spr.drawString(String(buf), centerX, centerY - 54);
   
-  // Current Price (Center)
+  // Current Price (Center, centered cleanly between 18 and 6)
   spr.setTextFont(4); 
   spr.setTextSize(2); 
   spr.setTextColor(getPriceColor(electricity_prices[timeinfo->tm_hour]));
   sprintf(buf, "%.2f", electricity_prices[timeinfo->tm_hour]);
-  int tw = spr.textWidth(String(buf));
-  
-  // Calcular anchos para centrar todo el bloque (texto + hueco + simbolo euro)
-  int gap = 6;
-  int R_euro = 14;
-  int w_euro = R_euro * 2;
-  int total_w = tw + gap + w_euro;
-  int start_x = centerX - total_w / 2;
-  
-  spr.drawString(String(buf), start_x + tw / 2, centerY);
+  spr.drawString(String(buf), centerX, centerY - 6);
+
+  // Unit: crisp vector € + /kWh centered right below the price (no black erase box)
+  {
+    spr.setTextFont(2);
+    spr.setTextSize(1);
+    const char* unitTxt = "/kWh";
+    int uw = spr.textWidth(unitTxt);
+    int euroW = 13;
+    int gap = 3;
+    int totalW = euroW + gap + uw;
+    int ux = centerX - totalW / 2;
+    int ey = centerY + 30;
+    int ex = ux + 6;
+
+    // Anti-aliased C-arc open on the right (230°..310° gap at 3 o'clock)
+    spr.drawArc(ex, ey, 6, 4, 310, 360, TFT_WHITE, TFT_BLACK, false);
+    spr.drawArc(ex, ey, 6, 4, 0, 230, TFT_WHITE, TFT_BLACK, false);
+    spr.drawFastHLine(ex - 7, ey - 2, 9, TFT_WHITE);
+    spr.drawFastHLine(ex - 7, ey + 1, 9, TFT_WHITE);
+
+    spr.setTextDatum(ML_DATUM);
+    spr.setTextColor(spr.color565(185, 195, 210));
+    spr.drawString(unitTxt, ux + euroW + gap, ey + 1);
+    spr.setTextDatum(MC_DATUM);
+  }
 
   // Min (Bottom)
   spr.setTextSize(1);
-  spr.setTextColor(TFT_GREEN);
+  spr.setTextColor(spr.color565(80, 235, 130));
   spr.setTextFont(2);
   sprintf(buf, "Min: %.3f", p_min);
-  spr.drawString(String(buf), centerX, centerY + 45);
+  spr.drawString(String(buf), centerX, centerY + 53);
 
-  // ── Icons ──
-  // ⚡ Lightning bolt — now acts as a moving hand inside the price ring
+  // ⚡ Lightning bolt — moving hand inside the price ring
   {
-    // Centramos el rayo exactamente en medio de la porción de la hora actual
     float current_hour = timeinfo->tm_hour + 0.5;
     float a = current_hour * 15.0 * DEG_TO_RAD - PI/2.0;
-    int r_bolt = 105; // Justo en el centro del anillo que va de 95 a 115
-    int bx = centerX + cos(a) * r_bolt - 5; 
-    int by = centerY + sin(a) * r_bolt - 9; 
+    int r_bolt = 105; // Centered inside the 96..115 ring
+    int bx = centerX + (int)roundf(cos(a) * r_bolt) - 5; 
+    int by = centerY + (int)roundf(sin(a) * r_bolt) - 9; 
     uint16_t cur_color = getPriceColor(electricity_prices[timeinfo->tm_hour]);
-    uint16_t inv_color = ~cur_color; // Color invertido para que contraste
+    uint16_t inv_color = ~cur_color; // Contrasting color
     spr.fillTriangle(bx + 3, by,     bx + 10, by,     bx + 3, by + 10, inv_color);
     spr.fillTriangle(bx,     by + 8, bx + 7,  by + 8, bx + 2, by + 18, inv_color);
-  }
-  
-  // € Euro sign — right of price, enlarged and aligned
-  {
-    int ex = start_x + tw + gap + R_euro; 
-    int ey = centerY; 
-    int r = 8;
-    spr.fillCircle(ex, ey, R_euro, TFT_WHITE);            
-    spr.fillCircle(ex, ey, r, TFT_BLACK);             
-    spr.fillRect(ex + 4, ey - R_euro, R_euro, R_euro*2+2, TFT_BLACK);  
-    spr.fillRect(ex - R_euro, ey - 4,  18, 3, TFT_WHITE);  
-    spr.fillRect(ex - R_euro, ey + 2,  18, 3, TFT_WHITE);  
   }
 }
 
@@ -2900,570 +2942,4 @@ void drawCryptoUI() {
   
   spr.setTextDatum(ML_DATUM);
   spr.drawString(maxStr, centerX + 10, 182);
-}
-
-// ─── Rain Radar Screen ──────────────────────────────────────────────────────
-static int wmoToIconSmall(int code) {
-  if (code == 0) return 0; // Sun
-  if (code <= 2) return 1; // Partly cloudy
-  if (code <= 48) return 1; // Fog/overcast
-  if (code <= 67 || (code >= 80 && code <= 82)) return 2; // Rain
-  if (code <= 77 || (code >= 85 && code <= 86)) return 4; // Snow
-  if (code >= 95) return 3; // Storm
-  return 1;
-}
-
-// Draw a weather icon (size ~18x16) centered at (cx, cy)
-static void drawSmallWeatherIcon(int cx, int cy, int type) {
-  uint16_t cloudCol = spr.color565(215, 220, 235);
-  uint16_t rainCol  = spr.color565(80, 175, 255);
-  uint16_t sunCol   = spr.color565(255, 215, 0);
-
-  if (type == 0) { // Sun
-    spr.fillCircle(cx, cy, 5, sunCol);
-    for (int a = 0; a < 360; a += 45) {
-      float r = a * 0.0174533f;
-      spr.drawLine(cx + (int)(cosf(r)*6.5f), cy + (int)(sinf(r)*6.5f),
-                   cx + (int)(cosf(r)*9.5f), cy + (int)(sinf(r)*9.5f), sunCol);
-    }
-  } else if (type == 1) { // Cloud
-    spr.fillCircle(cx - 3, cy + 1, 4, cloudCol);
-    spr.fillCircle(cx + 3, cy + 1, 4, cloudCol);
-    spr.fillCircle(cx,     cy - 2, 4, cloudCol);
-    spr.fillRect(cx - 6, cy, 13, 5, cloudCol);
-  } else if (type == 2) { // Rain Cloud
-    spr.fillCircle(cx - 3, cy - 2, 4, cloudCol);
-    spr.fillCircle(cx + 3, cy - 2, 4, cloudCol);
-    spr.fillCircle(cx,     cy - 5, 4, cloudCol);
-    spr.fillRect(cx - 6, cy - 3, 13, 4, cloudCol);
-    spr.drawLine(cx - 4, cy + 3, cx - 5, cy + 6, rainCol);
-    spr.drawLine(cx,     cy + 3, cx - 1, cy + 6, rainCol);
-    spr.drawLine(cx + 4, cy + 3, cx + 3, cy + 6, rainCol);
-  } else if (type == 3) { // Thunderstorm
-    spr.fillCircle(cx - 3, cy - 3, 4, cloudCol);
-    spr.fillCircle(cx + 3, cy - 3, 4, cloudCol);
-    spr.fillCircle(cx,     cy - 6, 4, cloudCol);
-    spr.fillRect(cx - 6, cy - 4, 13, 4, cloudCol);
-    spr.drawLine(cx, cy + 1, cx - 2, cy + 4, sunCol);
-    spr.drawLine(cx - 2, cy + 4, cx + 1, cy + 4, sunCol);
-    spr.drawLine(cx + 1, cy + 4, cx - 1, cy + 8, sunCol);
-  } else { // Snow
-    spr.fillCircle(cx - 3, cy - 2, 4, cloudCol);
-    spr.fillCircle(cx + 3, cy - 2, 4, cloudCol);
-    spr.fillCircle(cx,     cy - 5, 4, cloudCol);
-    spr.fillRect(cx - 6, cy - 3, 13, 4, cloudCol);
-    spr.drawPixel(cx - 3, cy + 4, TFT_WHITE);
-    spr.drawPixel(cx + 3, cy + 4, TFT_WHITE);
-    spr.drawPixel(cx,     cy + 6, TFT_WHITE);
-  }
-}
-
-// ── Mini Icons (Pixel-Art, crisp & distinct) ────────────────────────────────
-static void drawMiniDroplet(int cx, int cy, uint16_t col) {
-  spr.drawPixel(cx, cy - 3, col);
-  spr.drawPixel(cx - 1, cy - 2, col);
-  spr.drawPixel(cx + 1, cy - 2, col);
-  spr.drawLine(cx - 2, cy - 1, cx + 2, cy - 1, col);
-  spr.drawLine(cx - 2, cy,     cx + 2, cy,     col);
-  spr.drawLine(cx - 1, cy + 1, cx + 1, cy + 1, col);
-  spr.drawPixel(cx, cy + 2, col);
-}
-
-static void drawMiniCloud(int cx, int cy, uint16_t col) {
-  spr.fillCircle(cx - 2, cy + 1, 2, col);
-  spr.fillCircle(cx + 2, cy + 1, 2, col);
-  spr.fillCircle(cx,     cy - 1, 2, col);
-  spr.fillRect(cx - 3, cy, 7, 3, col);
-}
-
-static void drawMiniWind(int cx, int cy, uint16_t col) {
-  spr.drawLine(cx - 3, cy - 2, cx + 1, cy - 2, col);
-  spr.drawLine(cx + 1, cy - 2, cx + 3, cy - 3, col);
-  spr.drawLine(cx - 4, cy,     cx + 2, cy,     col);
-  spr.drawLine(cx - 2, cy + 2, cx + 1, cy + 2, col);
-}
-
-static void drawMiniBolt(int cx, int cy, uint16_t col) {
-  spr.drawLine(cx + 1, cy - 4, cx - 1, cy - 1, col);
-  spr.drawLine(cx - 2, cy - 1, cx + 2, cy - 1, col);
-  spr.drawLine(cx + 1, cy - 1, cx - 1, cy + 4, col);
-}
-
-static void drawMiniBarometer(int cx, int cy, uint16_t col) {
-  spr.drawCircle(cx, cy, 3, col);
-  spr.drawLine(cx, cy, cx + 2, cy - 2, col);
-}
-
-static void drawMiniEye(int cx, int cy, uint16_t col) {
-  spr.drawPixel(cx - 3, cy, col);
-  spr.drawPixel(cx - 2, cy - 1, col);
-  spr.drawLine(cx - 1, cy - 2, cx + 1, cy - 2, col);
-  spr.drawPixel(cx + 2, cy - 1, col);
-  spr.drawPixel(cx + 3, cy, col);
-  spr.drawPixel(cx - 2, cy + 1, col);
-  spr.drawLine(cx - 1, cy + 2, cx + 1, cy + 2, col);
-  spr.drawPixel(cx + 2, cy + 1, col);
-  spr.drawPixel(cx, cy, col);
-}
-
-// Convert normalized intensity [0..1] to Doppler radar color
-static uint16_t rainColor(float t) {
-  if (t < 0.15f) {
-    return spr.color565(0, 75, 230);    // Deep Blue
-  } else if (t < 0.35f) {
-    return spr.color565(0, 190, 255);   // Bright Cyan
-  } else if (t < 0.55f) {
-    return spr.color565(50, 220, 80);   // Emerald / Lime Green
-  } else if (t < 0.72f) {
-    return spr.color565(255, 220, 0);   // Vivid Yellow
-  } else if (t < 0.88f) {
-    return spr.color565(255, 120, 0);   // Bright Orange
-  } else {
-    return spr.color565(235, 20, 20);   // Crimson Red
-  }
-}
-
-// Geographic context based on current lat/lon coordinates and airport ID
-struct GeoContext {
-  String cityName;
-  String waterName;
-  struct Town { const char* name; int x; int y; } towns[4];
-  int riverPts[8][2];
-  int numRiverPts;
-};
-
-static GeoContext resolveGeoContext(float lat, float lon, String airportId, const WeatherData& cw) {
-  GeoContext geo;
-  
-  geo.cityName = (airportId != "") ? getAirportName(airportId) : "LOCAL";
-  geo.waterName = "RADAR 50km";
-  geo.towns[0] = {"N 15km", 80, 108};
-  geo.towns[1] = {"E 20km", 175, 110};
-  geo.towns[2] = {"SE 15km", 175, 130};
-  geo.towns[3] = {"S 20km", 155, 144};
-  geo.numRiverPts = 0;
-
-  // 1. Madrid / Barajas region (lat ~ 39.8..41.2, lon ~ -4.5..-3.0) or airport MAD
-  if (airportId == "MAD" || (lat >= 39.8f && lat <= 41.2f && lon >= -4.5f && lon <= -3.0f)) {
-    geo.cityName = "MADRID";
-    geo.waterName = "RIO JARAMA";
-    geo.towns[0] = {"Alcobendas", 75, 108};
-    geo.towns[1] = {"Alcala de H.", 168, 110};
-    geo.towns[2] = {"Torrejon", 175, 128};
-    geo.towns[3] = {"Getafe", 150, 144};
-    
-    // Jarama river flowing past Barajas airport North-to-South
-    int rPts[][2] = {
-      {140, 25}, {135, 60}, {130, 95}, {126, 118}, {122, 145},
-      {115, 175}, {112, 205}, {118, 238}
-    };
-    geo.numRiverPts = 8;
-    for (int i = 0; i < 8; i++) {
-      geo.riverPts[i][0] = rPts[i][0];
-      geo.riverPts[i][1] = rPts[i][1];
-    }
-  }
-  // 2. Barcelona / El Prat (lat ~ 41.1..41.7, lon ~ 1.8..2.5) or airport BCN
-  else if (airportId == "BCN" || (lat >= 41.1f && lat <= 41.7f && lon >= 1.8f && lon <= 2.5f)) {
-    geo.cityName = "BARCELONA";
-    geo.waterName = "MEDITERRANEO";
-    geo.towns[0] = {"Sabadell", 75, 108};
-    geo.towns[1] = {"Badalona", 168, 110};
-    geo.towns[2] = {"Hospitalet", 170, 128};
-    geo.towns[3] = {"El Prat", 150, 144};
-    
-    int rPts[][2] = {
-      {25, 200}, {60, 170}, {100, 145}, {145, 120}, {185, 95},
-      {215, 65}, {235, 45}, {239, 40}
-    };
-    geo.numRiverPts = 8;
-    for (int i = 0; i < 8; i++) {
-      geo.riverPts[i][0] = rPts[i][0];
-      geo.riverPts[i][1] = rPts[i][1];
-    }
-  }
-  // 3. London / Heathrow (lat ~ 51.3..51.7, lon ~ -0.6..0.2) or airport LHR
-  else if (airportId == "LHR" || (lat >= 51.3f && lat <= 51.7f && lon >= -0.6f && lon <= 0.2f)) {
-    geo.cityName = "LONDRES";
-    geo.waterName = "RIVER THAMES";
-    geo.towns[0] = {"Windsor", 75, 108};
-    geo.towns[1] = {"Slough", 168, 110};
-    geo.towns[2] = {"Watford", 175, 128};
-    geo.towns[3] = {"Richmond", 150, 144};
-    
-    int rPts[][2] = {
-      {30, 120}, {70, 115}, {110, 125}, {145, 120}, {175, 130},
-      {200, 125}, {225, 135}, {238, 140}
-    };
-    geo.numRiverPts = 8;
-    for (int i = 0; i < 8; i++) {
-      geo.riverPts[i][0] = rPts[i][0];
-      geo.riverPts[i][1] = rPts[i][1];
-    }
-  }
-  // 4. Paris / CDG (lat ~ 48.6..49.2, lon ~ 2.0..2.7) or airport CDG
-  else if (airportId == "CDG" || (lat >= 48.6f && lat <= 49.2f && lon >= 2.0f && lon <= 2.7f)) {
-    geo.cityName = "PARIS";
-    geo.waterName = "LA SEINE";
-    geo.towns[0] = {"Versailles", 75, 108};
-    geo.towns[1] = {"Saint-Denis", 168, 110};
-    geo.towns[2] = {"Meaux", 175, 128};
-    geo.towns[3] = {"Creteil", 150, 144};
-    
-    int rPts[][2] = {
-      {30, 155}, {75, 140}, {115, 135}, {145, 120}, {175, 115},
-      {205, 95}, {225, 80}, {238, 70}
-    };
-    geo.numRiverPts = 8;
-    for (int i = 0; i < 8; i++) {
-      geo.riverPts[i][0] = rPts[i][0];
-      geo.riverPts[i][1] = rPts[i][1];
-    }
-  }
-  // 5. Frankfurt / Hanau (lat ~ 49.8..50.3, lon ~ 8.3..9.2) or airport FRA
-  else if (airportId == "FRA" || (lat >= 49.8f && lat <= 50.3f && lon >= 8.3f && lon <= 9.2f)) {
-    geo.cityName = "FRANKFURT";
-    geo.waterName = "RHEIN-MAIN";
-    geo.towns[0] = {"Wiesbaden", 75, 108};
-    geo.towns[1] = {"Hanau", 168, 110};
-    geo.towns[2] = {"Offenbach", 175, 128};
-    geo.towns[3] = {"Darmstadt", 150, 144};
-    
-    int rPts[][2] = {
-      {215, 35}, {190, 65}, {165, 95}, {145, 115}, {125, 130},
-      {110, 150}, {105, 180}, {120, 238}
-    };
-    geo.numRiverPts = 8;
-    for (int i = 0; i < 8; i++) {
-      geo.riverPts[i][0] = rPts[i][0];
-      geo.riverPts[i][1] = rPts[i][1];
-    }
-  }
-  // 6. Generic / Custom Coordinates:
-  else {
-    if (cw.valid && cw.ubi != "" && cw.ubi != "Open-Meteo") {
-      int cIdx = cw.ubi.indexOf(',');
-      geo.cityName = (cIdx > 0 ? cw.ubi.substring(0, cIdx) : cw.ubi);
-      geo.cityName.trim();
-      geo.cityName.toUpperCase();
-      if (geo.cityName.length() > 9) geo.cityName = geo.cityName.substring(0, 9);
-    }
-    
-    char coordBuf[16];
-    snprintf(coordBuf, sizeof(coordBuf), "%.2f%c %.2f%c",
-             fabs(lat), lat >= 0 ? 'N' : 'S',
-             fabs(lon), lon >= 0 ? 'E' : 'W');
-    geo.waterName = String(coordBuf);
-  }
-
-  return geo;
-}
-
-void drawRainRadarUI(struct tm* timeinfo) {
-  // ── 0. Weather Data & Geographical Context ─────────────────────────────────
-  WeatherData cw;
-  if (dataMutex != NULL) {
-    xSemaphoreTake(dataMutex, portMAX_DELAY);
-    cw = currentWeather;
-    xSemaphoreGive(dataMutex);
-  } else {
-    cw = currentWeather;
-  }
-
-  GeoContext geo = resolveGeoContext(pref_lat, pref_lon, pref_airport_id, cw);
-
-  // ── 1. Map Base: Real Topography Styled for Current Coordinates ───────────
-  spr.fillSprite(spr.color565(34, 38, 46));
-
-  // Circular clip mask
-  for (int py = 0; py < 240; py++) {
-    int dy = py - 120;
-    int hw = (int)sqrtf(120.0f * 120.0f - (float)(dy * dy));
-    if (hw < 120) {
-      spr.drawLine(0, py, 120 - hw - 1, py, TFT_BLACK);
-      spr.drawLine(120 + hw + 1, py, 239, py, TFT_BLACK);
-    }
-  }
-
-  // Terrain elevation patches
-  uint16_t topoCol1 = spr.color565(42, 46, 56);
-  uint16_t topoCol2 = spr.color565(28, 32, 40);
-  spr.fillRoundRect(135, 20, 95, 110, 20, topoCol1);
-  spr.fillRoundRect(160, 90, 75, 80, 16, topoCol2);
-  spr.fillRoundRect(15, 100, 70, 90, 15, topoCol1);
-
-  // Rivers / coastline matching geography
-  uint16_t riverCol = spr.color565(12, 34, 72);
-  if (geo.numRiverPts > 1) {
-    for (int i = 0; i < geo.numRiverPts - 1; i++) {
-      int x0 = geo.riverPts[i][0], y0 = geo.riverPts[i][1];
-      int x1 = geo.riverPts[i+1][0], y1 = geo.riverPts[i+1][1];
-      spr.drawLine(x0, y0, x1, y1, riverCol);
-      spr.drawLine(x0 + 1, y0, x1 + 1, y1, riverCol);
-      spr.drawLine(x0, y0 + 1, x1, y1 + 1, riverCol);
-    }
-  }
-
-  // Range rings
-  uint16_t borderCol = spr.color565(55, 60, 72);
-  spr.drawCircle(120, 118, 50, borderCol);
-  spr.drawCircle(120, 118, 90, borderCol);
-
-  // ── 2. Authentic Doppler Radar Echoes for Current Weather ──────────────────
-  float prec = cw.valid ? cw.prec : 0.0f;
-  float windDir = cw.valid ? cw.dv : 240.0f;
-  float windRad = windDir * 0.0174533f;
-  float windCos = cosf(windRad);
-  float windSin = sinf(windRad);
-
-  if (prec > 0.05f || (cw.valid && cw.weather_code >= 51 && cw.weather_code <= 82)) {
-    float rainIntensity = prec / 4.0f;
-    if (rainIntensity < 0.35f) rainIntensity = 0.35f;
-    if (rainIntensity > 1.0f) rainIntensity = 1.0f;
-
-    struct RadarEcho { int ox; int oy; int rx; int ry; float str; };
-    RadarEcho echoes[] = {
-      {0, 0, (int)(45 + rainIntensity * 30), (int)(22 + rainIntensity * 18), rainIntensity},
-      {(int)(-35 * windSin), (int)(-35 * windCos), 35, 18, rainIntensity * 0.85f},
-      {(int)(40 * windSin),  (int)(40 * windCos),  42, 20, rainIntensity * 0.70f},
-      {(int)(35 * windCos),  (int)(-35 * windSin), 30, 15, rainIntensity * 0.60f}
-    };
-
-    for (int py = 25; py < 220; py += 2) {
-      int dy = py - 118;
-      int hw = (int)sqrtf(115.0f * 115.0f - (float)(dy * dy));
-      if (hw <= 0) continue;
-      int minPx = 120 - hw, maxPx = 120 + hw;
-
-      for (int px = minPx; px <= maxPx; px += 2) {
-        float maxEcho = 0.0f;
-        int dx = px - 120;
-
-        for (int b = 0; b < 4; b++) {
-          int ex = dx - echoes[b].ox;
-          int ey = dy - echoes[b].oy;
-          float rotX = (ex * windCos + ey * windSin) / (float)echoes[b].rx;
-          float rotY = (-ex * windSin + ey * windCos) / (float)echoes[b].ry;
-          float distSq = rotX * rotX + rotY * rotY;
-          if (distSq < 1.0f) {
-            float e = echoes[b].str * (1.0f - sqrtf(distSq));
-            if (e > maxEcho) maxEcho = e;
-          }
-        }
-
-        if (maxEcho > 0.10f) {
-          uint16_t rc = rainColor(maxEcho);
-          spr.fillRect(px, py, 2, 2, rc);
-        }
-      }
-    }
-  } else if (cw.valid && cw.cloud_cover > 75) {
-    int ox = (int)(-50 * windSin), oy = (int)(-50 * windCos);
-    for (int py = 30; py < 215; py += 3) {
-      int dy = py - 118;
-      int hw = (int)sqrtf(115.0f * 115.0f - (float)(dy * dy));
-      if (hw <= 0) continue;
-      for (int px = 120 - hw; px <= 120 + hw; px += 3) {
-        float dist = sqrtf((float)((px - 120 - ox)*(px - 120 - ox) + (dy - oy)*(dy - oy)));
-        if (dist < 40.0f) {
-          float echo = 0.30f * (1.0f - dist / 40.0f);
-          if (echo > 0.12f) {
-            spr.fillRect(px, py, 2, 2, rainColor(echo));
-          }
-        }
-      }
-    }
-  } else {
-    // Clear-air Doppler radar beam
-    uint16_t scanCol = spr.color565(20, 50, 75);
-    spr.drawCircle(120, 118, 40, scanCol);
-    spr.drawCircle(120, 118, 75, scanCol);
-    spr.drawCircle(120, 118, 105, scanCol);
-    spr.drawLine(120, 118, 120 + (int)(110 * windSin), 118 + (int)(110 * windCos), spr.color565(30, 70, 105));
-  }
-
-  // ── 3. Map Labels & Town Markers for Current Geography ────────────────────
-  // Center location spark marker at (105, 118)
-  spr.drawCircle(105, 118, 2, TFT_WHITE);
-  spr.fillCircle(105, 118, 1, TFT_WHITE);
-  spr.drawLine(105, 112, 105, 124, TFT_WHITE);
-  spr.drawLine(99,  118, 111, 118, TFT_WHITE);
-  spr.drawLine(101, 114, 109, 122, TFT_WHITE);
-  spr.drawLine(101, 122, 109, 114, TFT_WHITE);
-
-  // Center city name in bold white
-  spr.setTextDatum(ML_DATUM);
-  spr.setTextFont(2);
-  spr.setTextColor(TFT_WHITE);
-  spr.drawString(geo.cityName, 115, 118);
-
-  // Regional towns for this geography (clean ASCII)
-  spr.setTextFont(1);
-  spr.setTextColor(spr.color565(210, 215, 225));
-  for (int i = 0; i < 4; i++) {
-    spr.fillCircle(geo.towns[i].x - 4, geo.towns[i].y, 2, spr.color565(160, 170, 185));
-    spr.drawString(geo.towns[i].name, geo.towns[i].x, geo.towns[i].y);
-  }
-
-  // OSM attribution watermark (clean line at y=158)
-  spr.setTextDatum(MC_DATUM);
-  spr.setTextColor(spr.color565(140, 150, 165));
-  spr.drawString("(c) OpenStreetMap contributors", 120, 158);
-
-  // ── 4. Circular Outer Border ──────────────────────────────────────────────
-  spr.drawCircle(120, 120, 119, spr.color565(40, 70, 110));
-  spr.drawCircle(120, 120, 118, spr.color565(25, 45, 80));
-
-  // ── 5. Header: "WEATHER" + Time (Inset to prevent bezel clipping) ─────────
-  spr.setTextFont(2);
-  spr.setTextDatum(ML_DATUM);
-  spr.setTextColor(TFT_WHITE);
-  spr.drawString("WEATHER", 68, 16);
-
-  char timeStr[9];
-  sprintf(timeStr, "%02d:%02d", timeinfo->tm_hour, timeinfo->tm_min);
-  spr.setTextDatum(MR_DATUM);
-  spr.setTextColor(spr.color565(255, 235, 120));
-  spr.drawString(timeStr, 170, 16);
-
-  // ── 6. Live / Latest Badges ───────────────────────────────────────────────
-  spr.fillRoundRect(44, 26, 38, 16, 7, spr.color565(6, 42, 20));
-  spr.drawRoundRect(44, 26, 38, 16, 7, spr.color565(25, 170, 70));
-  spr.setTextFont(2);
-  spr.setTextDatum(MC_DATUM);
-  spr.setTextColor(TFT_WHITE);
-  spr.drawString("Live", 63, 34);
-
-  spr.fillRoundRect(150, 26, 46, 16, 7, spr.color565(10, 36, 75));
-  spr.drawRoundRect(150, 26, 46, 16, 7, spr.color565(35, 115, 220));
-  spr.setTextColor(spr.color565(215, 235, 255));
-  spr.drawString("Latest", 173, 34);
-
-  // ── 7. Top-Left Card: Current Weather ─────────────────────────────────────
-  int pX = 12, pY = 44, pW = 102, pH = 58;
-  spr.fillRoundRect(pX, pY, pW, pH, 6, spr.color565(8, 16, 26));
-  spr.drawRoundRect(pX, pY, pW, pH, 6, spr.color565(28, 55, 90));
-
-  if (cw.valid) {
-    int iconType = wmoToIconSmall(cw.weather_code);
-    drawSmallWeatherIcon(pX + 20, pY + 20, iconType);
-
-    spr.setTextDatum(ML_DATUM);
-    spr.setTextFont(4);
-    spr.setTextColor(TFT_WHITE);
-    String taStr = String((int)round(cw.ta)) + "\xB0" "C";
-    spr.drawString(taStr, pX + 42, pY + 16);
-
-    spr.setTextFont(2);
-    spr.setTextColor(spr.color565(170, 195, 225));
-    String maxStr = "~ " + String((int)round(forecast[0].valid ? forecast[0].tamax : cw.tamax)) + "\xB0" "C";
-    spr.drawString(maxStr, pX + 42, pY + 34);
-
-    drawMiniDroplet(pX + 16, pY + 48, spr.color565(80, 175, 255));
-    spr.setTextColor(TFT_WHITE);
-    spr.drawString(String(cw.prec, 1) + " mm", pX + 24, pY + 48);
-  }
-
-  // ── 8. Top-Right Card: Atmospheric Stats (2 cols x 3 rows) ────────────────
-  int rX = 126, rY = 44, rW = 102, rH = 58;
-  spr.fillRoundRect(rX, rY, rW, rH, 6, spr.color565(8, 16, 26));
-  spr.drawRoundRect(rX, rY, rW, rH, 6, spr.color565(28, 55, 90));
-
-  if (cw.valid) {
-    spr.setTextDatum(ML_DATUM);
-    spr.setTextFont(2);
-    spr.setTextColor(TFT_WHITE);
-
-    // Row 1 (y=53): Droplet + Humidity%  |  Cloud + CloudCover%
-    drawMiniDroplet(rX + 10, pY + 10, spr.color565(80, 175, 255));
-    spr.drawString(String((int)round(cw.hr)) + "%", rX + 18, pY + 10);
-
-    drawMiniCloud(rX + 60, pY + 10, spr.color565(200, 205, 220));
-    spr.drawString(String(cw.cloud_cover) + "%", rX + 67, pY + 10);
-
-    // Row 2 (y=69): Wind streaks + Dir & Speed(kt)  |  Lightning + Gust(kt)
-    const char* dirs[] = {"N","NE","E","SE","S","SW","W","NW","N"};
-    int dirIdx = (int)((cw.dv + 22.5f) / 45.0f) % 8;
-    int windKt = (int)round(cw.vv * 0.54f);
-    int gustKt = (int)round(cw.gust * 0.54f);
-
-    drawMiniWind(rX + 10, pY + 26, spr.color565(180, 220, 255));
-    spr.drawString(String(dirs[dirIdx]) + " " + String(windKt) + "kt", rX + 18, pY + 26);
-
-    drawMiniBolt(rX + 60, pY + 26, TFT_YELLOW);
-    spr.drawString(String(gustKt) + "kt", rX + 67, pY + 26);
-
-    // Row 3 (y=85): Pressure Gauge + hPa  |  Eye + Visibility (nm)
-    drawMiniBarometer(rX + 10, pY + 44, spr.color565(190, 205, 225));
-    spr.drawString(String((int)round(cw.pressure)), rX + 18, pY + 44);
-
-    drawMiniEye(rX + 60, pY + 44, spr.color565(140, 210, 255));
-    spr.drawString(String((int)round(cw.vis)) + "nm", rX + 67, pY + 44);
-  }
-
-  // ── 9. Forecast Card (Bottom) ─────────────────────────────────────────────
-  int fX = 40, fY = 166, fW = 160, fH = 40;
-  spr.fillRoundRect(fX, fY, fW, fH, 5, spr.color565(8, 16, 26));
-  spr.drawRoundRect(fX, fY, fW, fH, 5, spr.color565(28, 55, 90));
-
-  spr.drawLine(fX + 53, fY + 3, fX + 53, fY + fH - 3, spr.color565(28, 55, 90));
-  spr.drawLine(fX + 106, fY + 3, fX + 106, fY + fH - 3, spr.color565(28, 55, 90));
-
-  const char* dayLabels[] = {"Today", "Tmrw", "Day 3"};
-  int colW = 53;
-  for (int i = 0; i < 3; i++) {
-    int colCx = fX + i * colW + colW / 2;
-
-    // Line 1: Day Name
-    spr.setTextDatum(MC_DATUM);
-    spr.setTextFont(2);
-    spr.setTextColor(spr.color565(180, 220, 255));
-    spr.drawString(dayLabels[i], colCx, fY + 8);
-
-    if (forecast[i].valid) {
-      // Line 2: Icon on left, max/min on right
-      drawSmallWeatherIcon(colCx - 14, fY + 22, wmoToIconSmall(forecast[i].weather_code));
-
-      spr.setTextDatum(ML_DATUM);
-      spr.setTextFont(2);
-      spr.setTextColor(TFT_WHITE);
-      String maxMin = String((int)round(forecast[i].tamax)) + "/" + String((int)round(forecast[i].tamin));
-      spr.drawString(maxMin, colCx - 4, fY + 22);
-
-      // Line 3: Precip probability %
-      spr.setTextDatum(MC_DATUM);
-      spr.setTextFont(1);
-      spr.setTextColor(spr.color565(140, 205, 255));
-      spr.drawString(String(forecast[i].prec_prob) + "%", colCx, fY + 33);
-    } else {
-      spr.setTextDatum(MC_DATUM);
-      spr.setTextColor(spr.color565(120, 120, 120));
-      spr.drawString("--/--", colCx, fY + 24);
-    }
-  }
-
-  // ── 10. Colour Legend: Light [rainbow bar] Heavy ──────────────────────────
-  int lgY = 215;
-  spr.setTextDatum(MR_DATUM);
-  spr.setTextFont(2);
-  spr.setTextColor(TFT_WHITE);
-  spr.drawString("Light", 80, lgY);
-
-  int barX = 86, barW = 68, barH = 4;
-  for (int i = 0; i < barW; i++) {
-    float t = (float)i / (float)barW;
-    uint16_t col = rainColor(t);
-    spr.drawLine(barX + i, lgY - 2, barX + i, lgY + 2, col);
-  }
-  spr.drawRoundRect(barX - 1, lgY - 3, barW + 2, barH + 2, 2, spr.color565(35, 60, 95));
-
-  spr.setTextDatum(ML_DATUM);
-  spr.setTextColor(spr.color565(255, 140, 140));
-  spr.drawString("Heavy", 160, lgY);
-
-  // ── 11. Bottom Water / River Label for Current Geography ──────────────────
-  spr.setTextDatum(MC_DATUM);
-  spr.setTextFont(1);
-  spr.setTextColor(spr.color565(220, 230, 245));
-  spr.drawString(geo.waterName, 120, 229);
 }

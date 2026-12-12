@@ -22,7 +22,6 @@ void drawElecClockUI(struct tm* timeinfo);
 void drawAirQualityUI();
 void drawCryptoUI();
 void drawCasioUI(struct tm* timeinfo);
-void drawRainRadarUI(struct tm* timeinfo);
 
 void drawGhostPlane();
 void drawWeatherIcon(int x, int y, int type);
